@@ -74,6 +74,7 @@ function LoginForm() {
 
   const [guestLoading, setGuestLoading] = useState(false);
   const [guestError, setGuestError] = useState<string | null>(null);
+  const failed = searchParams.has("error_code");
 
   const handleGuest = async () => {
     clearDataCache();
@@ -117,6 +118,11 @@ function LoginForm() {
         </p>
 
         <div className="mt-auto pt-8">
+          {failed && (
+            <p role="alert" className="mb-3 rounded-[1.25rem] bg-secondary px-4 py-3 text-center text-sm font-medium">
+              La connexion n&apos;a pas abouti. Réessaie.
+            </p>
+          )}
           {enabledProviders().map((provider, i) => (
             <Button
               key={provider}

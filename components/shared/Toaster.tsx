@@ -81,7 +81,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
                 >
                   <Icon size={14} strokeWidth={2.6} />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[0.95rem] font-medium">{t.message}</span>
+                <span className="line-clamp-2 min-w-0 flex-1 text-[0.95rem] font-medium">{t.message}</span>
                 {t.action ? (
                   <button
                     type="button"

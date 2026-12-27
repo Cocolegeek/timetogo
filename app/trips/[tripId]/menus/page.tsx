@@ -19,6 +19,8 @@ import { useTrip } from "@/hooks/useTrip";
 import { useMeals } from "@/hooks/useMeals";
 import { useItinerary } from "@/hooks/useItinerary";
 import { linkHost } from "@/lib/meals/link";
+import { todayISO } from "@/lib/format-date";
+import { tripFeatures } from "@/lib/trip-features";
 import { DEFAULT_SLOTS, SLOT_CONFIG } from "@/lib/meals/slots";
 import { CATEGORY_CONFIG } from "@/lib/meals/categories";
 import { COURSE_BY_ID, COURSE_ORDER } from "@/lib/meals/courses";
@@ -50,6 +52,7 @@ export default function MenusPage({ params }: MenusPageProps) {
   });
   const meals = useMemo(() => allMeals.filter((m) => !pending.has(m.id)), [allMeals, pending]);
 
+  /** Un identifiant vide = brouillon : le repas n'existe qu'une fois enregistré. */
   const [editingMeal, setEditingMeal] = useState<Meal | null>(null);
   const [slotPickerOpen, setSlotPickerOpen] = useState(searchParams.get("new") === "meal");
   const [selection, setSelection] = useState<{ date: string | null; dir: number }>({
@@ -59,7 +62,14 @@ export default function MenusPage({ params }: MenusPageProps) {
   const selectedDate = selection.date;
   const dir = selection.dir;
 
-  const today = useMemo(() => new Date().toISOString().split("T")[0], []);
+  const paramDate = searchParams.get("date");
+  const [seenDate, setSeenDate] = useState(paramDate);
+  if (paramDate !== seenDate) {
+    setSeenDate(paramDate);
+    if (paramDate) setSelection({ date: paramDate, dir: 1 });
+  }
+
+  const today = useMemo(() => todayISO(), []);
   const dates = useMemo(() => tripDays(trip ?? {}, meals.map((m) => m.date), today), [trip, meals, today]);
   const currentDate = selectedDate ?? (dates.includes(today) ? today : dates[0]) ?? today;
 
@@ -80,10 +90,20 @@ export default function MenusPage({ params }: MenusPageProps) {
     setSelection({ date: d, dir: d > currentDate ? 1 : -1 });
   };
 
-  const handleAddMeal = async (date: string, slot: MealSlot) => {
+  const handleAddMeal = (date: string, slot: MealSlot) => {
     setSlotPickerOpen(false);
-    const newMeal = await addMeal(date, slot);
-    setEditingMeal(newMeal);
+    setEditingMeal({
+      id: "",
+      tripId,
+      date,
+      slot,
+      category: "home",
+      participantIds: [],
+      cookIds: [],
+      dishes: [],
+      position: DEFAULT_SLOTS.find((s) => s.slot === slot)?.position ?? 0,
+      createdAt: "",
+    });
   };
 
   const dayMeals = [...(mealsByDate.get(currentDate) ?? [])].sort((a, b) => a.position - b.position);
@@ -195,10 +215,17 @@ export default function MenusPage({ params }: MenusPageProps) {
         participants={trip.participants}
         onSave={async (data) => {
           if (!editingMeal) return;
-          await updateMeal(editingMeal.id, data);
+          let saved: Meal;
+          if (editingMeal.id) {
+            await updateMeal(editingMeal.id, data);
+            saved = { ...editingMeal, ...data };
+          } else {
+            saved = await addMeal(editingMeal.date, editingMeal.slot, data);
+          }
           try {
-            await syncMeal({ ...editingMeal, ...data });
-            toast({ message: "Repas enregistré et ajouté au planning", tone: "success" });
+            await syncMeal(saved);
+            const inPlanning = trip.mealsInPlanning !== false && tripFeatures(trip).hasPlanning;
+            toast({ message: inPlanning ? "Repas enregistré et ajouté au planning" : "Repas enregistré", tone: "success" });
           } catch (error) {
             console.error("[meal-planning]", error);
             toast({ message: "Repas enregistré, mais pas ajouté au planning" });

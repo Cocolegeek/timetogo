@@ -18,10 +18,15 @@ function ConsentContent() {
       : "/trips";
 
   const [checked, setChecked] = useState(false);
+  const [needsCheck, setNeedsCheck] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
   const handleAccept = async () => {
+    if (!checked) {
+      setNeedsCheck(true);
+      return;
+    }
     if (!checked || loading) return;
     setLoading(true);
     setError(false);
@@ -97,8 +102,9 @@ function ConsentContent() {
           </p>
 
           {error && <p className="text-center text-sm text-red-400">Une erreur est survenue, réessaie.</p>}
+          {needsCheck && !checked && <p role="alert" className="text-center text-sm font-medium">Coche la case pour continuer.</p>}
 
-          <Button size="lg" onClick={handleAccept} disabled={!checked || loading} className="w-full shadow-section disabled:shadow-none">
+          <Button size="lg" onClick={handleAccept} disabled={loading} className="w-full shadow-section disabled:shadow-none">
             {loading ? <Loader2 size={18} className="animate-spin" /> : "Continuer"}
           </Button>
         </div>

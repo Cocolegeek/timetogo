@@ -28,12 +28,11 @@ import { PARTICIPANT_COLORS } from "@/lib/participant-colors";
 import { FriendPicker } from "@/components/trips/FriendPicker";
 import { useToast } from "@/components/shared/Toaster";
 import { useTrip } from "@/hooks/useTrip";
+import IdentityDialog from "@/components/trips/IdentityDialog";
 import { addFriendsToTrip } from "@/hooks/useFriends";
 
 
 const EMOJIS = tripEmojiChoices();
-
-type NavTab = "Général" | "Participants";
 
 interface TripEditDialogProps {
   open: boolean;
@@ -71,6 +70,7 @@ export function TripEditDialog({
 }: TripEditDialogProps) {
   const toast = useToast();
   const { claims, refetch: refetchTrip, refetchClaims } = useTrip(trip.id);
+  const [identityOpen, setIdentityOpen] = useState(false);
   type GroupDateMode = "permanent" | "date_fixe" | "creneau";
 
   function detectGroupDateMode(t: typeof trip): GroupDateMode {
@@ -80,7 +80,6 @@ export function TripEditDialog({
   }
 
   const userId = useUserId();
-  const [activeTab, setActiveTab] = useState<NavTab>("Général");
   const [name, setName] = useState(trip.name);
   const [destination, setDestination] = useState(trip.destination ?? "");
   const [emoji, setEmoji] = useState(trip.emoji);
@@ -90,7 +89,7 @@ export function TripEditDialog({
   const [modules, setModules] = useState<TripModule[]>([...modulesOf(trip)]);
   const [mealsInPlanning, setMealsInPlanning] = useState(trip.mealsInPlanning !== false);
   const [groupDateMode, setGroupDateMode] = useState<GroupDateMode>(detectGroupDateMode(trip));
-  const [emojiPickerOpen, setEmojiPickerOpen] = useState(true);
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const [newParticipantName, setNewParticipantName] = useState("");
   const [editingParticipantId, setEditingParticipantId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState("");
@@ -98,7 +97,6 @@ export function TripEditDialog({
 
   useEffect(() => {
     if (open) {
-      setActiveTab("Général");
       setName(trip.name);
       setDestination(trip.destination ?? "");
       setEmoji(trip.emoji);
@@ -108,11 +106,13 @@ export function TripEditDialog({
       setGroupDateMode(detectGroupDateMode(trip));
       setModules([...modulesOf(trip)]);
       setMealsInPlanning(trip.mealsInPlanning !== false);
-      setEmojiPickerOpen(true);
+      setEmojiPickerOpen(false);
       setEditingParticipantId(null);
+      setNewParticipantName("");
     }
+  // Ne pas dépendre de `trip` : ajouter une personne le fait changer et effaçait la saisie en cours.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, trip]);
+  }, [open, trip.id]);
 
   const period = groupDateMode === "date_fixe" ? !!startDate : groupDateMode === "creneau" ? !!startDate && !!endDate && endDate >= startDate : false;
   const savedModules = modules.filter((m) => period || m === "lists");
@@ -165,6 +165,8 @@ export function TripEditDialog({
         modules: savedModules,
         mealsInPlanning,
       });
+      toast({ message: "Modifications enregistrées", tone: "success" });
+      await handleDone();
     } finally {
       setSaving(false);
     }
@@ -172,11 +174,23 @@ export function TripEditDialog({
 
   const handleAddParticipant = async () => {
     const trimmed = newParticipantName.trim();
-    if (!trimmed) return;
+    if (!trimmed) return true;
     const color =
       PARTICIPANT_COLORS[trip.participants.length % PARTICIPANT_COLORS.length];
-    await onAddParticipant({ name: trimmed, color });
+    try {
+      await onAddParticipant({ name: trimmed, color });
+    } catch {
+      toast({ message: "Impossible de l'ajouter. Réessaie.", tone: "error" });
+      return false;
+    }
     setNewParticipantName("");
+    toast({ message: `${trimmed} est dans le groupe`, tone: "success" });
+    return true;
+  };
+
+  /** Le prénom encore dans le champ n'est jamais perdu en fermant. */
+  const handleDone = async () => {
+    if (await handleAddParticipant()) onOpenChange(false);
   };
 
   const startEditingParticipant = (p: Participant) => {
@@ -216,55 +230,118 @@ export function TripEditDialog({
           </SheetTitle>
         </div>
 
-        {/* Tab navigation */}
-        <div role="tablist" className="mx-5 mb-2 flex h-11 shrink-0 gap-1 rounded-full bg-foreground/[0.06] p-1">
-          {(["Général", "Participants"] as NavTab[]).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tab}
-              onClick={() => setActiveTab(tab)}
-              className={cn(
-                "flex-1 rounded-full text-sm font-semibold transition-all",
-                activeTab === tab
-                  ? "bg-card text-foreground shadow-card dark:bg-foreground/[0.12]"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {tab}
-              {tab === "Participants" && (
-                <span className="ml-1.5 text-xs text-muted-foreground">
-                  ({trip.participants.length})
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-
-        {/* Tab content */}
+        {/* Une seule page : les gens d'abord (enregistrés aussitôt), puis le reste */}
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+            <section aria-label="Personnes" className="space-y-3">
+              <p className="px-1 text-sm font-semibold">Qui est là ({trip.participants.length})</p>
+              <div className="overflow-hidden rounded-[1.25rem] bg-secondary">
+                {trip.participants.map((p, i) => {
+                  const isEditing = editingParticipantId === p.id;
+                  return (
+                    <div
+                      key={p.id}
+                      className={cn("flex h-14 items-center gap-3 pr-1.5 pl-3.5", i > 0 && "border-t border-border")}
+                    >
+                      <ParticipantAvatar participant={p} size="sm" className="ring-secondary" />
+                      {isEditing ? (
+                        <>
+                          <input
+                            value={editingName}
+                            onChange={(e) => setEditingName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") confirmEditingParticipant();
+                              if (e.key === "Escape") setEditingParticipantId(null);
+                            }}
+                            aria-label={`Renommer ${p.name}`}
+                            className="min-w-0 flex-1 border-0 bg-transparent text-[0.95rem] font-medium text-foreground outline-none"
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            onClick={confirmEditingParticipant}
+                            aria-label="Valider le nom"
+                            className="flex size-11 items-center justify-center rounded-full text-foreground hover:bg-foreground/[0.06]"
+                          >
+                            <Check size={18} strokeWidth={2.4} />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="min-w-0 flex-1 truncate text-[0.95rem] font-medium text-foreground">
+                            {p.name}
+                            {p.id === trip.myParticipantId && <span className="ml-1.5 text-sm font-normal text-muted-foreground">toi</span>}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => startEditingParticipant(p)}
+                            aria-label={`Renommer ${p.name}`}
+                            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
+                          >
+                            <Pencil size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteParticipant(p)}
+                            aria-label={`Retirer ${p.name}`}
+                            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-red-500/10 hover:text-red-400"
+                          >
+                            <X size={17} />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
 
-          {/* ── Général ── */}
-          {activeTab === "Général" && (
-            <>
-              {userId && (
-                <div className="flex items-center gap-4 rounded-[1.25rem] bg-secondary p-4">
-                  <AvatarUpload
-                    bucket="trip-icons"
-                    path={`${userId}/${trip.id}.webp`}
-                    currentUrl={trip.iconUrl ?? null}
-                    size={72}
-                    ringClass="ring-2 ring-foreground/25"
-                    placeholder={<ImagePlus size={26} className="text-muted-foreground" />}
-                    dialogTitle="Recadrer la photo de couverture"
-                    onUploaded={(url) => onSaveIcon(url)}
-                    onRemoved={() => onSaveIcon(null)}
-                  />
-                  <p className="min-w-0 flex-1 text-[0.95rem] font-semibold">Photo de couverture</p>
-                </div>
-              )}
-
+              <div className="flex gap-2">
+                <Input
+                  value={newParticipantName}
+                  onChange={(e) => setNewParticipantName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddParticipant();
+                    }
+                  }}
+                  placeholder="Ajouter un prénom"
+                />
+                <Button
+                  type="button"
+                  size="lg"
+                  variant={newParticipantName.trim() ? "default" : "secondary"}
+                  onClick={() => void handleAddParticipant()}
+                  className="shrink-0 gap-1.5 rounded-full px-4"
+                >
+                  <Plus size={18} aria-hidden="true" />
+                  Ajouter
+                </Button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIdentityOpen(true)}
+                className="min-h-11 px-1 text-sm font-semibold text-muted-foreground underline underline-offset-4"
+              >
+                {trip.myParticipantId ? "Ce n'est pas moi" : "Qui es-tu ?"}
+              </button>
+              {identityOpen && <IdentityDialog tripId={trip.id} open={identityOpen} onOpenChange={setIdentityOpen} />}
+              <FriendPicker
+                selected={[]}
+                exclude={claims.map((c) => c.userId)}
+                className="pt-1"
+                onToggle={async (f) => {
+                  try {
+                    await addFriendsToTrip(trip.id, [
+                      { id: f.id, color: PARTICIPANT_COLORS[trip.participants.length % PARTICIPANT_COLORS.length] },
+                    ]);
+                    await Promise.all([refetchTrip(), refetchClaims()]);
+                    toast({ message: `${f.name?.split(" ")[0] ?? "Ton pote"} est embarqué`, tone: "success" });
+                  } catch {
+                    toast({ message: "Impossible de l'ajouter. Réessaie.", tone: "error" });
+                  }
+                }}
+              />
+            </section>
               <div className="space-y-1.5">
                 <Label className="px-1 text-sm font-semibold text-foreground">
                   Nom
@@ -324,19 +401,20 @@ export function TripEditDialog({
               </div>
 
               <div className="space-y-2">
-                <Label className="px-1 text-sm font-semibold text-foreground">Période</Label>
+                <Label className="px-1 text-sm font-semibold text-foreground">Quand ?</Label>
                 <div className="flex gap-2">
                   {(
                     [
-                      { mode: "permanent" as GroupDateMode, label: "Sans date", icon: Infinity },
-                      { mode: "date_fixe" as GroupDateMode, label: "Un jour", icon: CalendarDays },
-                      { mode: "creneau" as GroupDateMode, label: "Période", icon: CalendarRange },
+                      { mode: "permanent" as GroupDateMode, label: "Pas encore", icon: Infinity },
+                      { mode: "date_fixe" as GroupDateMode, label: "1 jour", icon: CalendarDays },
+                      { mode: "creneau" as GroupDateMode, label: "Plusieurs jours", icon: CalendarRange },
                     ] as const
                   ).map(({ mode, label, icon: Icon }) => (
                     <button
                       key={mode}
                       type="button"
                       onClick={() => {
+                        if (mode === groupDateMode) return;
                         setGroupDateMode(mode);
                         setStartDate("");
                         setEndDate("");
@@ -421,112 +499,23 @@ export function TripEditDialog({
                   </p>
                 )}
               </div>
-            </>
-          )}
+              {userId && (
+                <div className="flex items-center gap-4 rounded-[1.25rem] bg-secondary p-4">
+                  <AvatarUpload
+                    bucket="trip-icons"
+                    path={`${userId}/${trip.id}.webp`}
+                    currentUrl={trip.iconUrl ?? null}
+                    size={72}
+                    ringClass="ring-2 ring-foreground/25"
+                    placeholder={<ImagePlus size={26} className="text-muted-foreground" />}
+                    dialogTitle="Recadrer la photo de couverture"
+                    onUploaded={(url) => onSaveIcon(url)}
+                    onRemoved={() => onSaveIcon(null)}
+                  />
+                  <p className="min-w-0 flex-1 text-[0.95rem] font-semibold">Photo de couverture</p>
+                </div>
+              )}
 
-          {/* ── Participants ── */}
-          {activeTab === "Participants" && (
-            <div className="space-y-3">
-              <FriendPicker
-                selected={[]}
-                exclude={claims.map((c) => c.userId)}
-                className="pb-3"
-                onToggle={async (f) => {
-                  try {
-                    await addFriendsToTrip(trip.id, [
-                      { id: f.id, color: PARTICIPANT_COLORS[trip.participants.length % PARTICIPANT_COLORS.length] },
-                    ]);
-                    await Promise.all([refetchTrip(), refetchClaims()]);
-                    toast({ message: `${f.name?.split(" ")[0] ?? "Ton pote"} est embarqué`, tone: "success" });
-                  } catch {
-                    toast({ message: "Impossible de l'ajouter. Réessaie.", tone: "error" });
-                  }
-                }}
-              />
-              <div className="overflow-hidden rounded-[1.25rem] bg-secondary">
-                {trip.participants.map((p, i) => {
-                  const isEditing = editingParticipantId === p.id;
-                  return (
-                    <div
-                      key={p.id}
-                      className={cn("flex h-14 items-center gap-3 pr-1.5 pl-3.5", i > 0 && "border-t border-border")}
-                    >
-                      <ParticipantAvatar participant={p} size="sm" className="ring-secondary" />
-                      {isEditing ? (
-                        <>
-                          <input
-                            value={editingName}
-                            onChange={(e) => setEditingName(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") confirmEditingParticipant();
-                              if (e.key === "Escape") setEditingParticipantId(null);
-                            }}
-                            aria-label={`Renommer ${p.name}`}
-                            className="min-w-0 flex-1 border-0 bg-transparent text-[0.95rem] font-medium text-foreground outline-none"
-                            autoFocus
-                          />
-                          <button
-                            type="button"
-                            onClick={confirmEditingParticipant}
-                            aria-label="Valider le nom"
-                            className="flex size-11 items-center justify-center rounded-full text-foreground hover:bg-foreground/[0.06]"
-                          >
-                            <Check size={18} strokeWidth={2.4} />
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <span className="min-w-0 flex-1 truncate text-[0.95rem] font-medium text-foreground">
-                            {p.name}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => startEditingParticipant(p)}
-                            aria-label={`Renommer ${p.name}`}
-                            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground"
-                          >
-                            <Pencil size={16} />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteParticipant(p)}
-                            aria-label={`Retirer ${p.name}`}
-                            className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-red-500/10 hover:text-red-400"
-                          >
-                            <X size={17} />
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="flex gap-2">
-                <Input
-                  value={newParticipantName}
-                  onChange={(e) => setNewParticipantName(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddParticipant();
-                    }
-                  }}
-                  placeholder="Embarquer quelqu'un"
-                />
-                <Button
-                  type="button"
-                  size="icon-lg"
-                  onClick={handleAddParticipant}
-                  disabled={!newParticipantName.trim()}
-                  aria-label="Ajouter"
-                  className="shrink-0 rounded-full"
-                >
-                  <Plus size={18} />
-                </Button>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Footer: toujours visible */}
@@ -534,17 +523,18 @@ export function TripEditDialog({
           className="px-5 py-3 border-t border-border bg-popover shrink-0 flex gap-2"
           style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}
         >
-          <Button onClick={() => onOpenChange(false)} variant="secondary" size="lg" className="flex-1">
-            Fermer
-          </Button>
-          {activeTab === "Général" && (
-            <Button
-              onClick={handleSaveTrip}
-              disabled={saving || !dirty || !formValid}
-              size="lg"
-              className="flex-[2] shadow-section disabled:shadow-none"
-            >
-              {saving ? <Loader2 size={16} className="animate-spin" /> : "Enregistrer"}
+          {dirty ? (
+            <>
+              <Button onClick={() => onOpenChange(false)} variant="secondary" size="lg" className="flex-1">
+                Annuler
+              </Button>
+              <Button onClick={handleSaveTrip} disabled={saving || !formValid} size="lg" className="flex-[2] shadow-section">
+                {saving ? <Loader2 size={16} className="animate-spin" /> : "Enregistrer"}
+              </Button>
+            </>
+          ) : (
+            <Button onClick={() => void handleDone()} size="lg" className="flex-1">
+              Terminé
             </Button>
           )}
         </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { m as motion, AnimatePresence } from "framer-motion";
 import { ArrowRight, ChevronDown, ChevronRight, Check, Loader2 } from "lucide-react";
 import { formatCurrency, currencySymbol } from "@/lib/format-currency";
@@ -20,7 +21,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { SectionLabel } from "@/components/shared/SectionLabel";
-import { NumberTicker } from "@/components/motion/NumberTicker";
 import { Stagger, StaggerItem } from "@/components/motion/Stagger";
 import { EASE_OUT, spring } from "@/lib/motion";
 import type { Balance, Participant, Settlement } from "@/types";
@@ -32,6 +32,7 @@ interface BalancesViewProps {
   participants: Participant[];
   currency: string;
   onSettle: (settlement: Settlement) => Promise<void>;
+  hasExpenses: boolean;
 }
 
 export function BalancesView({
@@ -41,13 +42,15 @@ export function BalancesView({
   participants,
   currency,
   onSettle,
+  hasExpenses,
 }: BalancesViewProps) {
   const [openParticipant, setOpenParticipant] = useState<Participant | null>(null);
   const [othersOpen, setOthersOpen] = useState(false);
+  const [allOpen, setAllOpen] = useState(!myId);
   const [debtTarget, setDebtTarget] = useState<Settlement | null>(null);
 
   if (settlements.length === 0) {
-    return <AllSettledEmpty />;
+    return <AllSettledEmpty empty={!hasExpenses} />;
   }
 
   const myBalance = myId ? balances.find((b) => b.participantId === myId) : null;
@@ -65,38 +68,14 @@ export function BalancesView({
 
   const participantBy = (id: string) => participants.find((p) => p.id === id);
 
-  const net = myBalance?.net ?? 0;
   const formatMoney = (n: number) => formatCurrency(n, currency);
 
   return (
     <Stagger step={0.05} className="space-y-6">
-      {myId && myBalance && (
+      {meSettled && (
         <StaggerItem>
-          <div
-            className="rounded-[1.75rem] bg-card p-5 shadow-card"
-          >
-            {meSettled ? (
-              <IAmSettledEmpty />
-            ) : (
-              <>
-                <p className="text-sm font-medium text-muted-foreground">
-                  {net > 0 ? "En tout, on te doit" : "En tout, tu dois"}
-                </p>
-                <NumberTicker
-                  value={Math.abs(net)}
-                  format={formatMoney}
-                  className={cn(
-                    "tabular mt-1 block font-display text-[2.75rem] leading-none font-extrabold tracking-[-0.035em]",
-                    net > 0 ? "text-positive" : "text-negative"
-                  )}
-                />
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {net > 0
-                    ? `${theyOweMe.length} personne${theyOweMe.length > 1 ? "s" : ""} à relancer`
-                    : `${iOweThem.length} virement${iOweThem.length > 1 ? "s" : ""} à faire`}
-                </p>
-              </>
-            )}
+          <div className="rounded-[1.75rem] bg-card p-5 shadow-card">
+            <IAmSettledEmpty />
           </div>
         </StaggerItem>
       )}
@@ -138,7 +117,8 @@ export function BalancesView({
                   amount={formatMoney(s.amount)}
                   tone="positive"
                   first={i === 0}
-                  onClick={() => setOpenParticipant(from)}
+                  onClick={() => setDebtTarget(s)}
+                  action="Reçu ?"
                 />
               );
             })}
@@ -201,8 +181,16 @@ export function BalancesView({
 
       {balances.length > 0 && (
         <StaggerItem>
-          <SectionLabel>Tous les soldes</SectionLabel>
-          {(() => {
+          <button
+            type="button"
+            onClick={() => setAllOpen((v) => !v)}
+            aria-expanded={allOpen}
+            className="mb-2.5 flex min-h-11 w-full items-center justify-between rounded-full px-1 font-semibold"
+          >
+            Détail de chacun
+            <ChevronDown size={18} className={cn("text-muted-foreground transition-transform", allOpen && "rotate-180")} aria-hidden="true" />
+          </button>
+          {allOpen && (() => {
             const max = Math.max(...balances.map((b) => Math.abs(b.net)), 0.01);
             const sorted = [...balances].sort((a, b) => b.net - a.net);
             return (
@@ -218,6 +206,7 @@ export function BalancesView({
                       key={balance.participantId}
                       type="button"
                       onClick={() => setOpenParticipant(p)}
+                      disabled={p.id === myId}
                       className={cn(
                         "flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-foreground/[0.03]",
                         i > 0 && "border-t border-border"
@@ -285,6 +274,7 @@ export function BalancesView({
         from={debtTarget ? participantBy(debtTarget.fromId) ?? null : null}
         to={debtTarget ? participantBy(debtTarget.toId) ?? null : null}
         currency={currency}
+        incoming={!!myId && debtTarget?.toId === myId}
         onClose={() => setDebtTarget(null)}
         onSettle={onSettle}
       />
@@ -420,9 +410,12 @@ function SettleDebtDialog({
   from,
   to,
   currency,
+  incoming,
   onClose,
   onSettle,
 }: {
+  /** L'argent vient vers moi : je confirme l'avoir reçu et je peux relancer avec MES infos. */
+  incoming: boolean;
   settlement: Settlement | null;
   from: Participant | null;
   to: Participant | null;
@@ -467,7 +460,7 @@ function SettleDebtDialog({
     >
       <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle>Régler ma dette</DialogTitle>
+          <DialogTitle>{incoming ? "Remboursement reçu ?" : "Rembourser"}</DialogTitle>
         </DialogHeader>
 
         {settlement && from && to && (
@@ -482,7 +475,7 @@ function SettleDebtDialog({
                 {formatCurrency(settlement.amount, currency)}
               </p>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                {from.name} rembourse {to.name}
+                {incoming ? `${from.name} te doit` : `Tu dois à ${to.name}`}
               </p>
             </div>
 
@@ -492,7 +485,7 @@ function SettleDebtDialog({
               </div>
             ) : info && (info.iban || info.phone) ? (
               <div className="space-y-2">
-                <p className="px-1 text-sm font-semibold text-muted-foreground">Infos de {to.name}</p>
+                <p className="px-1 text-sm font-semibold text-muted-foreground">{incoming ? "Tes infos de paiement" : `Infos de ${to.name}`}</p>
                 {info.iban && (
                   <CopyRow label="IBAN" display={formatIban(info.iban)} raw={info.iban} mono />
                 )}
@@ -512,14 +505,33 @@ function SettleDebtDialog({
                 >
                   {shared === "shared" ? <><Check size={14} /> Partagé</>
                     : shared === "copied" ? <><Check size={14} /> Copié</>
+                    : incoming ? `Relancer ${from.name}`
                     : canNativeShare() ? "Partager pour rembourser"
                     : "Copier toutes les infos"}
                 </button>
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                {to.name} n&apos;a pas renseigné ses infos de paiement.
-              </p>
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  {incoming ? (
+                    <>
+                      Ajoute ton IBAN pour qu&apos;on puisse te payer :{" "}
+                      <Link href="/settings/payments" className="font-semibold text-foreground underline underline-offset-4">Réglages</Link>
+                    </>
+                  ) : (
+                    `${to.name} n'a pas renseigné ses infos de paiement.`
+                  )}
+                </p>
+                {incoming && (
+                  <button
+                    type="button"
+                    onClick={handleShare}
+                    className="pressable flex h-11 w-full items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
+                  >
+                    {shared ? "Envoyé" : `Relancer ${from.name}`}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -529,7 +541,7 @@ function SettleDebtDialog({
             Annuler
           </Button>
           <Button onClick={handleConfirm} disabled={loading}>
-            {loading ? <Loader2 size={15} className="animate-spin" /> : "C'est réglé"}
+            {loading ? <Loader2 size={15} className="animate-spin" /> : incoming ? "Oui, reçu" : "C'est payé"}
           </Button>
         </DialogFooter>
       </DialogContent>

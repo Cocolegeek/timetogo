@@ -23,12 +23,21 @@ export function useUndoableDelete(commit: (id: string) => Promise<void> | void) 
 
   useEffect(() => {
     const map = timers.current;
-    return () => {
+    const flush = () => {
       for (const [id, timer] of map) {
         clearTimeout(timer);
         void commitRef.current(id);
       }
       map.clear();
+    };
+    // L'app fermée ou mise en arrière-plan : sur téléphone les minuteurs peuvent ne jamais se déclencher.
+    const onHide = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onHide);
+      flush();
     };
   }, []);
 

@@ -73,7 +73,7 @@ export function GettingStarted({ tripId, steps }: { tripId: string; steps: Start
                 {doneCount} sur {steps.length} terminées
               </p>
             </div>
-            <button type="button" onClick={hide} className="h-9 shrink-0 rounded-full px-3 text-sm font-semibold text-muted-foreground hover:bg-foreground/[0.06]">
+            <button type="button" onClick={hide} className="h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-muted-foreground hover:bg-foreground/[0.06]">
               Masquer
             </button>
           </div>

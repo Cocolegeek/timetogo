@@ -40,8 +40,13 @@ export function TripAppHeader({ tripId }: { tripId: string }) {
 
   useEffect(() => {
     const open = () => setShareOpen(true);
+    const edit = () => setEditOpen(true);
     window.addEventListener("voyou:open-share", open);
-    return () => window.removeEventListener("voyou:open-share", open);
+    window.addEventListener("voyou:open-edit", edit);
+    return () => {
+      window.removeEventListener("voyou:open-share", open);
+      window.removeEventListener("voyou:open-edit", edit);
+    };
   }, []);
 
   return (
@@ -55,8 +60,9 @@ export function TripAppHeader({ tripId }: { tripId: string }) {
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
       <div className={cn("mx-auto flex h-14 max-w-3xl items-center gap-1 px-2 lg:px-6", wide && "lg:max-w-5xl")}>
-        <Link href="/trips" prefetch={false} aria-label="Tous les groupes" className={cn(ICON_BTN, "lg:hidden")}>
-          <ChevronLeft size={24} strokeWidth={2.2} />
+        <Link href="/trips" prefetch={false} aria-label="Tous les groupes" className="flex h-11 items-center gap-0.5 rounded-full pr-3 pl-1.5 text-sm font-semibold outline-none hover:bg-foreground/[0.06] focus-visible:ring-2 focus-visible:ring-ring lg:hidden">
+          <ChevronLeft size={22} strokeWidth={2.2} aria-hidden="true" />
+          Groupes
         </Link>
 
         <button

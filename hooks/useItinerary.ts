@@ -90,15 +90,15 @@ export function useItinerary(tripId: string) {
 
     const { error } = await createClient().from("itinerary_items").update({
       ...(data.date !== undefined && { date: data.date }),
-      ...(data.time !== undefined && { time: data.time ?? null }),
+      ...("time" in data && { time: data.time ?? null }),
       ...(data.title !== undefined && { title: data.title }),
-      ...(data.description !== undefined && { description: data.description ?? null }),
-      ...(data.location !== undefined && { location: data.location ?? null }),
-      ...(data.destination !== undefined && { destination: data.destination ?? null }),
+      ...("description" in data && { description: data.description ?? null }),
+      ...("location" in data && { location: data.location ?? null }),
+      ...("destination" in data && { destination: data.destination ?? null }),
       ...(data.type !== undefined && { type: data.type }),
-      ...(data.journeyMode !== undefined && { journey_mode: data.journeyMode ?? null }),
-      ...(data.durationMinutes !== undefined && { duration_minutes: data.durationMinutes ?? null }),
-      ...(data.participantIds !== undefined && { participant_ids: data.participantIds ?? [] }),
+      ...("journeyMode" in data && { journey_mode: data.journeyMode ?? null }),
+      ...("durationMinutes" in data && { duration_minutes: data.durationMinutes ?? null }),
+      ...("participantIds" in data && { participant_ids: data.participantIds ?? [] }),
     }).eq("id", id);
 
     if (error) { setItems(snapshot); throw new Error(error.message); }

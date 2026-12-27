@@ -12,6 +12,7 @@ import {
   Map,
   Pencil,
   UserRound,
+  UserPlus,
   UtensilsCrossed,
   type LucideIcon,
 } from "lucide-react";
@@ -31,7 +32,8 @@ import { useItinerary } from "@/hooks/useItinerary";
 import { useMeals } from "@/hooks/useMeals";
 import { useDebts } from "@/hooks/useDebts";
 import { SLOT_CONFIG } from "@/lib/meals/slots";
-import { formatDateRange } from "@/lib/format-date";
+import { formatDateRange, todayISO } from "@/lib/format-date";
+import { formatCurrency } from "@/lib/format-currency";
 import { EASE_OUT } from "@/lib/motion";
 import { cn, firstName } from "@/lib/utils";
 import { shortDestination } from "@/lib/place";
@@ -53,7 +55,7 @@ interface TripDashboardProps {
 
 export default function TripDashboardPage({ params }: TripDashboardProps) {
   const { tripId } = use(params);
-  const { trip, updateTrip } = useTrip(tripId);
+  const { trip, claims, updateTrip } = useTrip(tripId);
   const { expenses, totalSpent } = useBudget(tripId);
   const { items: itineraryItems } = useItinerary(tripId);
   const { meals } = useMeals(tripId);
@@ -66,11 +68,8 @@ export default function TripDashboardPage({ params }: TripDashboardProps) {
   const [budgetOpen, setBudgetOpen] = useState(false);
 
   const currency = trip?.currency ?? "EUR";
-  const formatMoney = useCallback(
-    (n: number) =>
-      new Intl.NumberFormat("fr-FR", { style: "currency", currency, maximumFractionDigits: 0 }).format(n),
-    [currency]
-  );
+  // Même format qu'au budget : « 46,66 € » ici et là, jamais « 47 € » d'un côté.
+  const formatMoney = useCallback((n: number) => formatCurrency(n, currency), [currency]);
 
   if (!trip) return <Spinner />;
 
@@ -88,7 +87,7 @@ export default function TripDashboardPage({ params }: TripDashboardProps) {
   const remaining = trip.totalBudget ? trip.totalBudget - totalSpent : 0;
   const barTone = budgetPct >= 100 ? "bg-red-500" : "bg-primary";
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = todayISO();
   const todayMeals = meals
     .filter((m) => m.date === today)
     .sort((a, b) => SLOT_CONFIG[a.slot].position - SLOT_CONFIG[b.slot].position);
@@ -135,12 +134,17 @@ export default function TripDashboardPage({ params }: TripDashboardProps) {
           <div className="mt-4 flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={() => setIdentityOpen(true)}
-              aria-label="Participants du groupe"
+              onClick={() => (me ? window.dispatchEvent(new Event("voyou:open-edit")) : setIdentityOpen(true))}
+              aria-label="Personnes du groupe : ajouter ou modifier"
               className="pressable flex min-w-0 items-center gap-2.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <ParticipantStack participants={trip.participants} size="md" max={4} showLabel={false} />
               <span className="truncate text-[0.95rem] font-medium text-muted-foreground">{peopleLabel}</span>
+              {me && (
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-card shadow-card" aria-hidden="true">
+                  <UserPlus size={15} />
+                </span>
+              )}
             </button>
             {!me && (
               <button
@@ -174,7 +178,8 @@ export default function TripDashboardPage({ params }: TripDashboardProps) {
               id: "share",
               label: "Invite la bande",
               hint: "Partage le lien du groupe",
-              done: trip.participants.length > 1,
+              // Des prénoms tapés ne sont pas une invitation : il faut qu'un autre compte ait rejoint.
+              done: claims.length > 1,
               onClick: () => window.dispatchEvent(new Event("voyou:open-share")),
             },
             {

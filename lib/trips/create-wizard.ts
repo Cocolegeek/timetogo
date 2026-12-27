@@ -191,7 +191,7 @@ export function datePresets(today: Date): DatePreset[] {
   const untilSaturday = ((6 - dow + 7) % 7) || 7;
   const saturday = addDays(t, untilSaturday);
   return [
-    { id: "weekend", label: "Ce week-end", start: ymd(friday), end: ymd(addDays(friday, 2)) },
+    { id: "weekend", label: dow === 0 || dow === 6 ? "Week-end prochain" : "Ce week-end", start: ymd(friday), end: ymd(addDays(friday, 2)) },
     { id: "nextweek", label: "Semaine prochaine", start: ymd(monday), end: ymd(addDays(monday, 6)) },
     { id: "twoweeks", label: "2 semaines", start: ymd(saturday), end: ymd(addDays(saturday, 13)) },
   ];

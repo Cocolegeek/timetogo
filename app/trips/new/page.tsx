@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ChevronLeft } from "lucide-react";
+import { X } from "lucide-react";
 import { CreateWizard } from "@/components/trips/CreateWizard";
 import { ClientOnly } from "@/components/shared/ClientOnly";
 import { PageSkeleton } from "@/components/shared/Skeleton";
@@ -14,8 +14,8 @@ function NewTripPageContent() {
     <div className="min-h-dvh bg-background">
       <header className="sticky top-0 z-40 bg-background/85 backdrop-blur-xl" style={{ paddingTop: "env(safe-area-inset-top)" }}>
         <div className="mx-auto flex h-14 max-w-xl items-center gap-1 px-2">
-          <Link href="/trips" className={ICON_BTN} aria-label="Retour">
-            <ChevronLeft size={24} strokeWidth={2.2} />
+          <Link href="/trips" className={ICON_BTN} aria-label="Annuler la création">
+            <X size={22} strokeWidth={2.2} />
           </Link>
           <p className="font-display text-[1.05rem] font-bold tracking-tight">Nouveau</p>
         </div>

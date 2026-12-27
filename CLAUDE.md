@@ -332,7 +332,13 @@ DB rows are snake_case; UI types (types/index.ts) are camelCase. Use `rowToTrip(
   `planning?date=YYYY-MM-DD&item=<id>`, `menus?date=YYYY-MM-DD`, `lists?item=<id>`.
 - **Retours** : `useToast()` (`ToastProvider` à la racine) après chaque création / modification / suppression,
   `haptic()` sur les gestes. Feuilles du bas fermables en glissant la poignée.
-- **Création** : un seul assistant (`CreateWizard`), 3 étapes : Quoi (nom, lieu facultatif, emoji) · Quand (sans date / un jour / une période, puis « Au programme » : planning et menus cochés seulement s'il y a des jours, listes jamais cochées par défaut) · Avec qui,
+- **Compris sans lire** (test utilisateur) : un bouton dit ce qu'il fait (le « + » porte le mot Dépense / Étape / Repas / Liste / Ajouter, la flèche d'en-tête dit « Groupes ») ;
+  une saisie tapée mais pas validée n'est jamais perdue ; formulaires hydratés une seule fois par ouverture ; rien n'est créé avant « Enregistrer » (repas compris).
+- **Qui doit quoi** : la dépense affiche une phrase (`splitSummary()`), la puce dit « Partagé entre tous » ; toucher un payeur le remplace (« Plusieurs ont payé » pour cumuler) ;
+  dans Soldes, « On te doit » ouvre « Reçu ? » avec « Relancer » (mes infos de paiement). Un remboursement change le solde, jamais « ta part » ni les totaux (`computeBalances`).
+- **Planning** : puce « Tout » (programme complet, par défaut hors des dates) ; après un ajout on montre le bon jour ; type d'étape deviné (`guessStepType()`).
+- **Invitation** : un lien seulement (pas de code à recopier) ; `/join` propose « Entrer sans compte ».
+- **Création** : un seul assistant (`CreateWizard`), 3 étapes : Quoi (nom, lieu facultatif, icône derrière un bouton à côté du nom) · Quand (« Pas encore » / « 1 jour » / « Plusieurs jours », puis « Au programme » : planning et menus cochés seulement s'il y a des jours, listes jamais cochées par défaut) · Avec qui,
   aperçu en direct (carte sobre sans illustration, dès la 2e étape), barre d'action fixe, peu de mouvement (fondu court, pas de glissement ni de confettis). Pas de phrases d'explication : titres courts, tuiles et icônes. Aucun emoji par défaut (le drapeau du lieu choisi seulement) ; jamais de bourse. Le bouton n'est JAMAIS grisé sans explication : un toucher sur un champ
   incomplet affiche le message (`role="alert"`, secousse, haptique). Une seule source de vérité pour les participants : le créateur
   (prénom du profil) est dérivé, jamais recopié dans un état de formulaire. À la validation finale `firstIssue()` renvoie à l'étape
@@ -344,7 +350,7 @@ DB rows are snake_case; UI types (types/index.ts) are camelCase. Use `rowToTrip(
   (`createdAt`, « Ajoutée le 8 juin à 10:00 »).
 - **Identité du voyage** : l'emoji ou le drapeau choisi s'affiche devant le titre (tableau de bord, cartes de la liste). Destination
   toujours abrégée (`shortDestination()`). Participants = avatars + prénoms (« Toi, Léa, Marc +2 ») ; la pastille « Qui es-tu ? »
-  n'apparaît que si on n'est pas encore relié à un participant (toucher les avatars rouvre le choix). Illustration `TripCover` par défaut (liste : grande carte et vignette ; Résumé : bande basse `h-20`, `lg:h-28`, pastille de statut posée dessus) ; une photo de couverture facultative la remplace (modifier le voyage › « Photo de couverture »). Le formulaire de création garde un aperçu sobre sans illustration.
+  n'apparaît que si on n'est pas encore relié à un participant ; sinon toucher les avatars ouvre « Modifier » (une seule page, les personnes en premier, « Ce n'est pas moi » pour changer). Illustration `TripCover` par défaut (liste : grande carte et vignette ; Résumé : bande basse `h-20`, `lg:h-28`, pastille de statut posée dessus) ; une photo de couverture facultative la remplace (modifier le voyage › « Photo de couverture »). Le formulaire de création garde un aperçu sobre sans illustration.
 - **Tableau de bord** : `GettingStarted` (n'affiche que les étapes restantes) puis budget, solde, `DayAgendaCard`
   (aujourd'hui, ou demain une fois la journée finie), repas du jour. Les widgets sont toujours là, même au début : budget à 0 €, et une carte par espace coché avec son état vide (`EmptyWidget`) ; seul le solde attend la première dépense. Solde : une seule tuile large si un seul sens est non nul.
 

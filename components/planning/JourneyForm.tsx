@@ -61,11 +61,22 @@ export function JourneyForm({ open, onOpenChange, participants, defaultDate, ini
   const [routeResult, setRouteResult] = useState<{ durationMinutes: number; distanceKm: number } | null>(null);
   const [routeError, setRouteError] = useState<string | null>(null);
   const autoRouted = useRef<string>("");
+  /** Trajet pour lequel la durée affichée a été calculée : vide si saisie à la main. */
+  const computedFor = useRef<string>("");
 
   const [coords, setCoords] = useState<{ from: LocationCoord | null; to: LocationCoord | null }>({ from: null, to: null });
 
+  const hydratedKey = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      hydratedKey.current = null;
+      return;
+    }
+    const key = initialValues?.id ?? "new";
+    if (hydratedKey.current === key) return;
+    // Tant que le groupe n'est pas chargé, le jour par défaut n'est pas encore le bon.
+    if (participants.length > 0) hydratedKey.current = key;
     if (initialValues) {
       setDate(initialValues.date);
       setTime(initialValues.time ?? "");
@@ -92,7 +103,8 @@ export function JourneyForm({ open, onOpenChange, participants, defaultDate, ini
     setErrorMsg(null);
     setIssue(null);
     autoRouted.current = "";
-  }, [open, initialValues, defaultDate]);
+    computedFor.current = "";
+  }, [open, initialValues, defaultDate, participants.length]);
 
   // Reset route result when mode changes
   useEffect(() => {
@@ -117,6 +129,7 @@ export function JourneyForm({ open, onOpenChange, participants, defaultDate, ini
         return;
       }
       setRouteResult(data);
+      computedFor.current = `${from.trim()}|${to.trim()}|${mode}`;
       const h = Math.floor(data.durationMinutes / 60);
       const m = data.durationMinutes % 60;
       setDurationH(h ? String(h) : "");
@@ -127,6 +140,15 @@ export function JourneyForm({ open, onOpenChange, participants, defaultDate, ini
       setRouteLoading(false);
     }
   };
+
+  // Autre lieu ou autre mode : l'ancienne durée calculée ne vaut plus rien.
+  useEffect(() => {
+    if (!computedFor.current || computedFor.current === `${from.trim()}|${to.trim()}|${mode}`) return;
+    computedFor.current = "";
+    setDurationH("");
+    setDurationM("");
+    setRouteResult(null);
+  }, [from, to, mode]);
 
   // Départ et arrivée choisis, mode calculable, durée encore vide : on calcule seul, sans clic.
   useEffect(() => {
@@ -144,6 +166,7 @@ export function JourneyForm({ open, onOpenChange, participants, defaultDate, ini
   const toggleAll = () => setSelectedParticipantIds(allSelected ? [] : participants.map((p) => p.id));
 
   const handleSubmit = async () => {
+    if (saving) return;
     if (!from.trim() || !to.trim()) {
       setIssue(!from.trim() ? "Choisis le point de départ." : "Choisis l'arrivée.");
       setShake((n) => n + 1);

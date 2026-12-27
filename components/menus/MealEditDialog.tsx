@@ -74,8 +74,17 @@ export function MealEditDialog({ open, onOpenChange, meal, participants, onSave 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const draftRef = useRef<HTMLInputElement>(null);
 
+  const hydratedKey = useRef<string | null>(null);
+
   useEffect(() => {
-    if (!open || !meal) return;
+    if (!open || !meal) {
+      hydratedKey.current = null;
+      return;
+    }
+    // Un rafraîchissement en arrière-plan ne doit pas effacer la saisie.
+    const key = meal.id || `${meal.date}:${meal.slot}`;
+    if (hydratedKey.current === key) return;
+    hydratedKey.current = key;
     setTitle(meal.title ?? "");
     setCategory(meal.category === "restaurant" ? "home" : meal.category);
     setNotes(meal.notes ?? "");
@@ -127,6 +136,12 @@ export function MealEditDialog({ open, onOpenChange, meal, participants, onSave 
 
   // ── Enregistrer ─────────────────────────────────────────────────────────
   const handleSave = async () => {
+    if (saving) return;
+    if (participants.length > 0 && eaterIds.length === 0) {
+      setErrorMsg("Choisis au moins une personne qui mange.");
+      haptic("warning");
+      return;
+    }
     const linkValue = category === "picnic" ? normalizeLink(link) : null;
     if (category === "picnic" && link.trim() && !linkValue) {
       setErrorMsg("Ce lien n'a pas l'air valide.");

@@ -67,6 +67,11 @@ export function daysUntil(startISO: string): number {
   return Math.round((s.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
+/** Aujourd'hui dans le fuseau de la personne (toISOString donnerait la veille entre minuit et 1 h ou 2 h). */
+export function todayISO(): string {
+  return localISO(new Date());
+}
+
 function localISO(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }

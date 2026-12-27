@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { AnimatePresence, m as motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import { haptic } from "@/lib/haptics";
@@ -31,6 +31,7 @@ export function PropertyChips({
   className?: string;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const open = items.find((i): i is Extract<PropertyChipItem, { panel: React.ReactNode }> => "panel" in i && i.id === openId);
 
   return (
@@ -47,6 +48,8 @@ export function PropertyChips({
               aria-expanded={isOpen}
               onClick={() => {
                 haptic("light");
+                // Ferme le clavier pour laisser la place au choix.
+                (document.activeElement as HTMLElement | null)?.blur?.();
                 setOpenId(isOpen ? null : item.id);
               }}
               className={cn(
@@ -70,9 +73,14 @@ export function PropertyChips({
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2, ease: EASE_OUT }}
+            onAnimationComplete={(definition) => {
+              if (typeof definition === "object" && "height" in definition && definition.height === "auto") {
+                panelRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+              }
+            }}
             className="overflow-hidden"
           >
-            <div className="mt-3 rounded-[1.25rem] bg-secondary p-3">{open.panel}</div>
+            <div ref={panelRef} className="mt-3 scroll-mb-4 rounded-[1.25rem] bg-secondary p-3">{open.panel}</div>
           </motion.div>
         )}
       </AnimatePresence>

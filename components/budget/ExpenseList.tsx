@@ -52,7 +52,7 @@ export function ExpenseList({ expenses, participants, currency, onDelete, onEdit
       <EmptyState
         icon={Receipt}
         title="Aucune dépense"
-        description="Ajoute restos, transports, logement… Voyou calcule qui doit quoi à qui et simplifie les remboursements."
+        description="Note la première avec le bouton +. Voyou calcule qui doit quoi."
       />
     );
   }
@@ -61,13 +61,15 @@ export function ExpenseList({ expenses, participants, currency, onDelete, onEdit
     <Stagger step={0.05} className="space-y-6">
       {sortedDates.map((date) => {
         const dayExpenses = byDate[date];
-        const dayTotal = dayExpenses.reduce((sum, e) => sum + e.amountInTripCurrency, 0);
+        const dayTotal = dayExpenses
+          .filter((e) => e.category !== "reimbursement")
+          .reduce((sum, e) => sum + e.amountInTripCurrency, 0);
         return (
           <StaggerItem key={date}>
             <section aria-label={dayLabel(date)}>
               <div className="mb-2.5 flex items-baseline justify-between px-1">
                 <h3 className="font-display text-[1.05rem] font-bold tracking-tight">{dayLabel(date)}</h3>
-                <span className="tabular text-sm font-medium text-muted-foreground">{formatCurrency(dayTotal, currency)}</span>
+                {dayTotal > 0 && <span className="tabular text-sm font-medium text-muted-foreground">{formatCurrency(dayTotal, currency)}</span>}
               </div>
               <ul className="overflow-hidden rounded-[1.5rem] bg-card shadow-card">
                 <AnimatePresence initial={false}>
@@ -89,7 +91,6 @@ export function ExpenseList({ expenses, participants, currency, onDelete, onEdit
           </StaggerItem>
         );
       })}
-      <p className="pt-1 text-center text-[0.8125rem] text-muted-foreground">Glisse une dépense vers la gauche pour la supprimer.</p>
-    </Stagger>
+          </Stagger>
   );
 }

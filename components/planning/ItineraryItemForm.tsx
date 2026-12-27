@@ -14,6 +14,7 @@ import { friendlyDay, formatDuration } from "@/lib/format-date";
 import { ParticipantPicker } from "@/components/shared/ParticipantPicker";
 import { DateField, TimeField } from "@/components/shared/DateTimeFields";
 import { ITINERARY_TYPES } from "@/lib/itinerary-types";
+import { guessStepType } from "@/lib/guess-step-type";
 import type { ItineraryItem, ItineraryType, JourneyMode, Participant } from "@/types";
 
 const TYPE_CONFIG: Partial<Record<ItineraryType, (typeof ITINERARY_TYPES)[ItineraryType]>> = {
@@ -84,9 +85,22 @@ export function ItineraryItemForm({
   const [shake, setShake] = useState(0);
   const titleRef = useRef<HTMLInputElement>(null);
 
-  // Hydrate when opened
+  const typeTouched = useRef(false);
+  const [customDuration, setCustomDuration] = useState(false);
+  const hydratedKey = useRef<string | null>(null);
+
+  // Une seule fois par ouverture : un rafraîchissement en arrière-plan n'efface pas la saisie.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      hydratedKey.current = null;
+      return;
+    }
+    const key = initialValues?.id ?? "new";
+    if (hydratedKey.current === key) return;
+    // Tant que le groupe n'est pas chargé, le jour par défaut n'est pas encore le bon.
+    if (participants.length > 0) hydratedKey.current = key;
+    typeTouched.current = !!initialValues;
+    setCustomDuration(!!initialValues?.durationMinutes && !QUICK_DURATIONS.some((d) => d.minutes === initialValues.durationMinutes));
     if (initialValues) {
       setTitle(initialValues.title);
       setDate(initialValues.date);
@@ -114,7 +128,7 @@ export function ItineraryItemForm({
     }
     setErrorMsg(null);
     setIssue(null);
-  }, [open, initialValues, defaultDate]);
+  }, [open, initialValues, defaultDate, participants.length]);
 
   const totalMinutes = (Number(durationH) || 0) * 60 + (Number(durationM) || 0);
 
@@ -129,6 +143,7 @@ export function ItineraryItemForm({
   const toggleAll = () => setSelectedParticipantIds(allSelected ? [] : participants.map((p) => p.id));
 
   const handleSubmit = async () => {
+    if (saving) return;
     if (!title.trim()) {
       setIssue("Donne un titre à l'étape.");
       setShake((n) => n + 1);
@@ -211,6 +226,11 @@ export function ItineraryItemForm({
                 );
               })}
             </div>
+            {!customDuration ? (
+              <button type="button" onClick={() => setCustomDuration(true)} className="mt-1 min-h-11 px-1 text-sm font-semibold text-muted-foreground underline underline-offset-4">
+                Autre durée
+              </button>
+            ) : (
             <div className="flex items-center gap-2 pt-2">
               <NumberPill value={durationH} onChange={setDurationH} suffix="h" max={48} />
               <NumberPill value={durationM} onChange={setDurationM} suffix="min" max={59} />
@@ -228,6 +248,7 @@ export function ItineraryItemForm({
                 </button>
               )}
             </div>
+            )}
           </div>
         </div>
       ),
@@ -249,7 +270,10 @@ export function ItineraryItemForm({
               <button
                 key={t}
                 type="button"
-                onClick={() => setType(t)}
+                onClick={() => {
+                  typeTouched.current = true;
+                  setType(t);
+                }}
                 aria-pressed={selected}
                 className={cn(
                   "pressable flex h-11 items-center gap-2 rounded-full pr-4 pl-3 text-sm font-semibold transition-colors",
@@ -299,6 +323,8 @@ export function ItineraryItemForm({
             onChange={(e) => {
               setTitle(e.target.value);
               setIssue(null);
+              // « Restaurant Chez Léa » se range seul dans Resto, tant que le type n'a pas été choisi.
+              if (!typeTouched.current) setType(guessStepType(e.target.value) ?? "activity");
             }}
             placeholder="Quelle étape ?"
             aria-label="Titre de l'étape"

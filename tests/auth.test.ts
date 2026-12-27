@@ -85,3 +85,9 @@ test("joinOr et libellés d'un compte avec e-mail", async () => {
   assert.equal(joinOr(["a", "b", "c"]), "a, b ou c");
   assert.equal(methodsLabel(linkedMethods({ identities: [{ provider: "email" }, { provider: "google" }] })), "E-mail et Google");
 });
+
+test("erreur OAuth : la destination de l'invitation est gardée", () => {
+  const url = new URL(errorRedirectUrl(ORIGIN, "/join?code=ABC123", "access_denied"));
+  assert.equal(url.pathname, "/login");
+  assert.equal(url.searchParams.get("redirect_to"), "/join?code=ABC123");
+});
