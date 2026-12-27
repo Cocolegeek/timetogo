@@ -3,7 +3,7 @@
 import { EmojiIcon } from "@/components/shared/EmojiIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Check, ChevronDown, Loader2, Plus, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Loader2, Plus, Smile, X } from "lucide-react";
 import { DateField } from "@/components/shared/DateTimeFields";
 import { DateRangePicker } from "@/components/shared/DateRangePicker";
 import { LocationPickerSheet } from "@/components/shared/LocationPickerSheet";
@@ -47,9 +47,9 @@ import { cn } from "@/lib/utils";
 const IDEAS = ["Coloc", "Anniversaire", "Week-end", "Soirée", "Vacances"];
 
 const GROUP_DATE_OPTIONS: { mode: GroupDateMode; title: string }[] = [
-  { mode: "permanent", title: "Sans date" },
-  { mode: "date_fixe", title: "Un jour" },
-  { mode: "creneau", title: "Période" },
+  { mode: "permanent", title: "Pas encore" },
+  { mode: "date_fixe", title: "1 jour" },
+  { mode: "creneau", title: "Plusieurs jours" },
 ];
 
 const TITLES: Record<WizardStep, string> = {
@@ -83,6 +83,7 @@ export function CreateWizard() {
   const [country, setCountry] = useState<string | null>(null);
   const [emojiPicked, setEmojiPicked] = useState(false);
   const [newName, setNewName] = useState("");
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -119,8 +120,8 @@ export function CreateWizard() {
     setStepIndex(index);
   };
 
-  const submit = async () => {
-    const problem = firstIssue(s);
+  const submit = async (state: WizardState) => {
+    const problem = firstIssue(state);
     if (problem) {
       goTo(steps.indexOf(problem.step));
       fail(problem.message);
@@ -129,7 +130,7 @@ export function CreateWizard() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const payload = buildPayload(s);
+      const payload = buildPayload(state);
       const id = await createTrip(payload);
       await addFriendsToTrip(
         id,
@@ -149,14 +150,23 @@ export function CreateWizard() {
 
   const next = () => {
     if (submitting) return;
-    const problem = validateStep(step, s);
+    // Un prénom encore dans le champ compte : on l'ajoute, personne ne disparaît en silence.
+    let state = s;
+    if (step === "who" && newName.trim()) {
+      const r = addPerson(s, newName);
+      if (r.error) return fail(r.error);
+      state = { ...s, extra: r.extra };
+      patch({ extra: r.extra });
+      setNewName("");
+    }
+    const problem = validateStep(step, state);
     if (problem) return fail(problem.message);
     setIssue(null);
     if (stepIndex < steps.length - 1) {
       haptic("light");
       goTo(stepIndex + 1);
     } else {
-      void submit();
+      void submit(state);
     }
   };
 
@@ -246,17 +256,31 @@ export function CreateWizard() {
         {step === "what" && (
           <div className="space-y-6">
             <div className="space-y-3">
-              <HeroInput
-                autoFocus
-                value={shownName}
-                onChange={(e) => patch({ name: e.target.value, nameTouched: e.target.value.trim().length > 0 })}
-                placeholder={suggestName(s.destination) || "Coloc, week-end à Rome…"}
-                aria-label="Nom"
-                enterKeyHint="next"
-                autoComplete="off"
-              />
-              {!firstPlace(s.destination) && (
-                <div className="flex flex-wrap gap-2">
+              <div className="flex items-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setEmojiOpen((v) => !v)}
+                  aria-expanded={emojiOpen}
+                  aria-label="Choisir une icône"
+                  className="pressable flex size-14 shrink-0 items-center justify-center rounded-2xl bg-secondary text-[1.75rem]"
+                >
+                  {s.emoji ? <EmojiIcon emoji={s.emoji} /> : <Smile size={24} className="text-muted-foreground" aria-hidden="true" />}
+                </button>
+                <HeroInput
+                  autoFocus
+                  value={shownName}
+                  onChange={(e) => patch({ name: e.target.value, nameTouched: e.target.value.trim().length > 0 })}
+                  placeholder={suggestName(s.destination) || "Nom du groupe"}
+                  aria-label="Nom"
+                  enterKeyHint="next"
+                  autoComplete="off"
+                />
+              </div>
+              {emojiOpen && <EmojiRow emojis={emojis} value={s.emoji} onPick={(e) => { pickEmoji(e); setEmojiOpen(false); }} />}
+              {/* Des idées seulement tant que le champ est vide : elles ne remplacent jamais ce qu'on a tapé. */}
+              {!shownName && (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Idées de nom">
+                  <span className="text-sm text-muted-foreground">Idées :</span>
                   {IDEAS.map((idea) => (
                     <button
                       key={idea}
@@ -276,7 +300,6 @@ export function CreateWizard() {
               onChangeCoord={(c) => setCountry(c?.countryCode ?? null)}
               placeholder="Ajouter un lieu"
             />
-            <EmojiRow emojis={emojis} value={s.emoji} onPick={pickEmoji} />
           </div>
         )}
 
@@ -309,7 +332,7 @@ export function CreateWizard() {
 
           {step === "who" && (
             <div className="space-y-4">
-              <ul className="flex flex-wrap gap-2" aria-label="Participants">
+              <ul className="flex flex-wrap gap-2" aria-label="Personnes">
                 {people.map((p, i) => {
                   const isCreator = !!creator && i === 0;
                   return (
@@ -325,7 +348,7 @@ export function CreateWizard() {
                           type="button"
                           aria-label={`Retirer ${p.name}`}
                           onClick={() => patch({ extra: s.extra.filter((x) => x !== p) })}
-                          className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:text-red-400"
+                          className="-my-2 -mr-1.5 flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-red-400"
                         >
                           <X size={15} />
                         </button>
@@ -341,7 +364,7 @@ export function CreateWizard() {
                       type="button"
                       aria-label={`Retirer ${f.name?.split(" ")[0] ?? ""}`}
                       onClick={() => setFriendIds((ids) => ids.filter((x) => x !== f.id))}
-                      className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:text-red-400"
+                      className="-my-2 -mr-1.5 flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-red-400"
                     >
                       <X size={15} />
                     </button>
@@ -367,8 +390,9 @@ export function CreateWizard() {
                   autoCapitalize="words"
                   enterKeyHint="done"
                 />
-                <Button type="button" onClick={addName} size="icon" className="size-12 shrink-0 rounded-2xl" aria-label="Ajouter">
-                  <Plus size={18} />
+                <Button type="button" onClick={addName} variant={newName.trim() ? "default" : "secondary"} className="h-12 shrink-0 gap-1.5 rounded-2xl px-4">
+                  <Plus size={18} aria-hidden="true" />
+                  Ajouter
                 </Button>
               </div>
 

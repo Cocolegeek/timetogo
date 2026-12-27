@@ -44,6 +44,7 @@ function TripsPageContent() {
   useIdlePrefetch(trips.slice(0, 3).map((t) => `/trips/${t.id}`));
   const { profile } = useProfile();
   const { isAnonymous } = useAuthUser();
+  const [upgrading, setUpgrading] = useState(false);
 
   const endOf = (t: Trip) => t.endDate ?? t.startDate ?? "";
 
@@ -120,12 +121,6 @@ function TripsPageContent() {
                 />
               </StaggerItem>
 
-              {isAnonymous && (
-                <StaggerItem>
-                  <GuestUpgradeCard compact />
-                </StaggerItem>
-              )}
-
               {isEmpty ? (
                 <StaggerItem>
                   <FirstTimeEmptyState />
@@ -156,6 +151,13 @@ function TripsPageContent() {
                     </StaggerItem>
                   )}
                 </>
+              )}
+
+              {/* Après les groupes : la sauvegarde ne doit jamais cacher ce qu'on est venu faire. */}
+              {(isAnonymous || upgrading) && (
+                <StaggerItem>
+                  <GuestUpgradeCard compact onDialogChange={setUpgrading} />
+                </StaggerItem>
               )}
             </Stagger>
           )}
@@ -216,7 +218,7 @@ function TripsPageContent() {
                 {deletingEntry && tripFeatures(deletingEntry).hasPlanning && ", planning"}
                 {deletingEntry && tripFeatures(deletingEntry).hasMenus && ", menus"}
                 {deletingEntry && tripFeatures(deletingEntry).hasLists && ", listes"}) seront
-                définitivement supprimés.
+                définitivement supprimés{deletingEntry && deletingEntry.participants.length > 1 ? " pour tout le monde" : ""}.
               </>
             }
             onCancel={() => setConfirmDelete(null)}
@@ -256,12 +258,12 @@ function TripSection({
 function FirstTimeEmptyState() {
   return (
     <div className="overflow-hidden rounded-[1.75rem] bg-card shadow-raised">
-      <TripCover seed="welcome" className="h-44" />
+      <TripCover seed="welcome" className="h-28" />
       <div className="space-y-4 p-6">
         <div className="space-y-1.5">
           <h2 className="font-display text-2xl font-bold tracking-tight">Bienvenue dans la bande</h2>
           <p className="text-[0.95rem] leading-relaxed text-muted-foreground">
-            Crée ton premier groupe pour partager le budget, caler le planning et organiser les repas avec tes potes.
+            Un groupe par sortie : qui a payé, qui fait quoi, quand.
           </p>
         </div>
         <Link

@@ -100,7 +100,7 @@ export function IdentityPicker({
       setNewName("");
       setAddOpen(false);
     } catch {
-      setError("Impossible de créer le participant. Réessaie.");
+      setError("Impossible d'ajouter ce prénom. Réessaie.");
     } finally {
       setCreating(false);
     }
@@ -172,7 +172,7 @@ export function IdentityPicker({
                 Je ne suis pas dans la liste
               </p>
               <p className="text-sm text-muted-foreground">
-                Créer un nouveau participant
+                Ajouter mon prénom
               </p>
             </div>
           </motion.button>
@@ -195,7 +195,7 @@ export function IdentityPicker({
                     className="w-3 h-3 rounded-full shrink-0"
                     style={{ backgroundColor: previewColor }}
                   />
-                  <span className="text-sm font-medium text-foreground/85">Nouveau participant</span>
+                  <span className="text-sm font-medium text-foreground/85">Nouveau prénom</span>
                 </div>
                 <button
                   type="button"
@@ -204,7 +204,7 @@ export function IdentityPicker({
                     setNewName("");
                     setError(null);
                   }}
-                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground/85 hover:bg-foreground/[0.06] transition-colors"
+                  className="flex size-11 items-center justify-center rounded-full text-muted-foreground hover:text-foreground/85 hover:bg-foreground/[0.06] transition-colors"
                   aria-label="Annuler"
                 >
                   <X size={16} />
@@ -273,18 +273,11 @@ export function IdentityPicker({
                 </div>
                 <div className="space-y-1 min-w-0">
                   <h3 className="font-display text-lg font-bold tracking-tight">
-                    Identité déjà revendiquée
+                    Ce prénom est déjà pris
                   </h3>
                   <p className="text-sm text-muted-foreground leading-snug">
-                    <span className="text-foreground font-medium">
-                      {confirmTarget.primaryName ?? "Un autre membre"}
-                    </span>{" "}
-                    est déjà lié à{" "}
-                    <span className="text-foreground font-medium">
-                      {confirmTarget.participant.name}
-                    </span>
-                    . En continuant, tu deviens le compte principal pour cette
-                    identité. Ses infos de paiement ne seront plus affichées.
+                    <span className="text-foreground font-medium">{confirmTarget.primaryName ?? "Quelqu'un"}</span> a choisi{" "}
+                    <span className="text-foreground font-medium">{confirmTarget.participant.name}</span>. C&apos;est bien toi ?
                   </p>
                 </div>
               </div>

@@ -28,7 +28,7 @@ import { useTrip } from "@/hooks/useTrip";
 import { useItinerary } from "@/hooks/useItinerary";
 import { tripDays } from "@/lib/trip-days";
 import { ITINERARY_TYPES, JOURNEY_MODES, itemTitle } from "@/lib/itinerary-types";
-import { formatDuration } from "@/lib/format-date";
+import { formatDuration, todayISO } from "@/lib/format-date";
 import { EASE_OUT, fadeUp, stagger } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { HoverActions } from "@/components/shared/HoverActions";
@@ -65,9 +65,21 @@ export default function PlanningPage({ params }: PlanningPageProps) {
   const selectedDate = selection.date;
   const dir = selection.dir;
 
-  const today = useMemo(() => new Date().toISOString().split("T")[0], []);
+  // Un résultat de recherche ouvert depuis cette même page change seulement l'adresse.
+  const paramDate = searchParams.get("date");
+  const [seenDate, setSeenDate] = useState(paramDate);
+  if (paramDate !== seenDate) {
+    setSeenDate(paramDate);
+    if (paramDate) setSelection({ date: paramDate, dir: 1 });
+  }
+
+  const today = useMemo(() => todayISO(), []);
   const dates = useMemo(() => tripDays(trip ?? {}, allItems.map((i) => i.date), today), [trip, allItems, today]);
-  const currentDate = selectedDate ?? (dates.includes(today) ? today : dates[0]) ?? today;
+  // Hors des dates du groupe, on arrive sur tout le programme plutôt que sur un premier jour vide.
+  const hasOverview = dates.length > 1 && items.length > 0;
+  const fallbackDay = dates.includes(today) ? today : (dates[0] ?? today);
+  const view = selectedDate === "all" || (!selectedDate && !dates.includes(today)) ? (hasOverview ? "all" : fallbackDay) : (selectedDate ?? fallbackDay);
+  const currentDate = view === "all" ? fallbackDay : view;
 
   const byDate = useMemo(
     () =>
@@ -80,7 +92,7 @@ export default function PlanningPage({ params }: PlanningPageProps) {
   const marked = useMemo(() => new Set(Object.keys(byDate)), [byDate]);
 
   const selectDate = (d: string) => {
-    setSelection({ date: d, dir: d > currentDate ? 1 : -1 });
+    setSelection({ date: d, dir: d === "all" || (view !== "all" && d < currentDate) ? -1 : 1 });
   };
 
   useQuickAdd((kind) => {
@@ -123,6 +135,8 @@ export default function PlanningPage({ params }: PlanningPageProps) {
   };
 
   const handleSubmit = async (values: ItineraryFormValues) => {
+    // On montre le jour où l'étape a été rangée, sauf si la vue d'ensemble la montre déjà.
+    if (view !== "all") selectDate(values.date);
     if (editingItem) {
       await updateItem(editingItem.id, values);
       toast({ message: "Étape modifiée", tone: "success" });
@@ -145,7 +159,7 @@ export default function PlanningPage({ params }: PlanningPageProps) {
     setEditingItem(undefined);
   };
 
-  const dayItems = byDate[currentDate] ?? [];
+  const shownDays = view === "all" ? dates.filter((d) => byDate[d]?.length) : [currentDate];
   const participants = trip?.participants ?? [];
   const fallbackDate = formDefaultDate ?? currentDate;
 
@@ -154,7 +168,7 @@ export default function PlanningPage({ params }: PlanningPageProps) {
       <PageHeader eyebrow={trip?.name} title="Planning" />
 
       {dates.length > 0 && (
-        <DayTabs id="planning" dates={dates} activeDate={currentDate} onChange={selectDate} today={today} marked={marked} />
+        <DayTabs id="planning" dates={dates} activeDate={view} onChange={selectDate} today={today} marked={marked} overview={hasOverview} />
       )}
 
       {dates.length === 0 ? (
@@ -162,45 +176,48 @@ export default function PlanningPage({ params }: PlanningPageProps) {
       ) : (
         <AnimatePresence mode="wait" initial={false}>
           <motion.section
-            key={currentDate}
-           
+            key={view}
             initial={{ opacity: 0, x: 28 * dir }}
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -28 * dir }}
             transition={{ duration: 0.28, ease: EASE_OUT }}
-            className="pt-2"
+            className="space-y-6 pt-2"
           >
-            <DayHeader date={currentDate} isToday={currentDate === today} isPast={currentDate < today} />
+            {shownDays.map((day) => (
+              <div key={day}>
+                <DayHeader date={day} isToday={day === today} isPast={day < today} />
 
-            {dayItems.length === 0 ? (
-              <button
-                type="button"
-                onClick={() => openPicker(currentDate)}
-                className="pressable flex w-full flex-col items-center gap-3 rounded-[1.5rem] border border-dashed border-foreground/20 px-6 py-10 text-center transition-colors hover:border-foreground/35"
-              >
-                <span className="flex size-12 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
-                  <Sun size={22} />
-                </span>
-                <span className="font-display text-lg font-bold tracking-tight">Journée libre</span>
-                <span className="text-sm text-muted-foreground">Ajoute une activité, un resto ou un trajet.</span>
-              </button>
-            ) : (
-              <motion.ol variants={stagger(0.05)} initial="hidden" animate="show" className="space-y-2.5">
-                <AnimatePresence initial={false}>
-                  {dayItems.map((item, i) => (
-                    <TimelineRow key={item.id} item={item} last={i === dayItems.length - 1}>
-                      <ItineraryCard
-                        item={item}
-                        participants={participants}
-                        onEdit={() => openForEdit(item)}
-                        highlight={item.id === highlightId}
-                        onSwipeDelete={() => remove(item.id, "Étape supprimée")}
-                      />
-                    </TimelineRow>
-                  ))}
-                </AnimatePresence>
-              </motion.ol>
-            )}
+                {!byDate[day]?.length ? (
+                  <button
+                    type="button"
+                    onClick={() => openPicker(day)}
+                    className="pressable flex w-full flex-col items-center gap-3 rounded-[1.5rem] border border-dashed border-foreground/20 px-6 py-10 text-center transition-colors hover:border-foreground/35"
+                  >
+                    <span className="flex size-12 items-center justify-center rounded-2xl bg-secondary text-muted-foreground">
+                      <Sun size={22} />
+                    </span>
+                    <span className="font-display text-lg font-bold tracking-tight">Journée libre</span>
+                    <span className="text-sm text-muted-foreground">Ajoute une activité, un resto ou un trajet.</span>
+                  </button>
+                ) : (
+                  <motion.ol variants={stagger(0.05)} initial="hidden" animate="show" className="space-y-2.5">
+                    <AnimatePresence initial={false}>
+                      {byDate[day].map((item, i) => (
+                        <TimelineRow key={item.id} item={item} last={i === byDate[day].length - 1}>
+                          <ItineraryCard
+                            item={item}
+                            participants={participants}
+                            onEdit={() => openForEdit(item)}
+                            highlight={item.id === highlightId}
+                            onSwipeDelete={() => remove(item.id, "Étape supprimée")}
+                          />
+                        </TimelineRow>
+                      ))}
+                    </AnimatePresence>
+                  </motion.ol>
+                )}
+              </div>
+            ))}
           </motion.section>
         </AnimatePresence>
       )}

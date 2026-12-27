@@ -35,6 +35,8 @@ export async function fetchMealRows(tripId: string): Promise<Meal[]> {
   return (data ?? []).map(rowToMeal);
 }
 
+type MealContent = Partial<Pick<Meal, "category" | "notes" | "link" | "participantIds" | "cookIds" | "dishes">> & { title?: string | null };
+
 export function useMeals(tripId: string) {
   const { data: meals, loading, set: setMeals, refetch: fetchMeals } = useCachedQuery(
     tripId ? `meals:${tripId}` : null,
@@ -50,10 +52,10 @@ export function useMeals(tripId: string) {
     setMeals((ms) => ms.map((m) => (m.id === id ? { ...m, ...data } : m)));
 
     const { error } = await createClient().from("meals").update({
-      ...(data.title !== undefined && { title: data.title ?? null }),
+      ...("title" in data && { title: data.title ?? null }),
       ...(data.category !== undefined && { category: data.category }),
-      ...(data.notes !== undefined && { notes: data.notes ?? null }),
-      ...(data.link !== undefined && { link: data.link ?? null }),
+      ...("notes" in data && { notes: data.notes ?? null }),
+      ...("link" in data && { link: data.link ?? null }),
       ...(data.participantIds !== undefined && { participant_ids: data.participantIds }),
       ...(data.cookIds !== undefined && { cook_ids: data.cookIds }),
       ...(data.dishes !== undefined && { dishes: data.dishes }),
@@ -62,18 +64,20 @@ export function useMeals(tripId: string) {
     if (error) { setMeals(snapshot); throw new Error(error.message); }
   };
 
-  const addMeal = async (date: string, slot: MealSlot): Promise<Meal> => {
+  const addMeal = async (date: string, slot: MealSlot, content?: MealContent): Promise<Meal> => {
     const position = DEFAULT_SLOTS.find((s) => s.slot === slot)?.position ?? 0;
     const { data, error } = await createClient().from("meals").insert({
       trip_id: tripId,
       date,
       slot,
-      title: null,
-      category: "home",
+      title: content?.title ?? null,
+      category: content?.category ?? "home",
+      notes: content?.notes ?? null,
+      link: content?.link ?? null,
       position,
-      participant_ids: [],
-      cook_ids: [],
-      dishes: [],
+      participant_ids: content?.participantIds ?? [],
+      cook_ids: content?.cookIds ?? [],
+      dishes: content?.dishes ?? [],
     }).select().single();
     if (error) throw new Error(error.message);
     const meal = rowToMeal(data as Record<string, unknown>);

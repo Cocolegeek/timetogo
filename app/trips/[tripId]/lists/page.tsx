@@ -58,6 +58,16 @@ export default function ListsPage({ params }: { params: Promise<{ tripId: string
   const [editingId, setEditingId] = useState<string | null>(deepItem);
   const [showDone, setShowDone] = useState(false);
 
+  const [seenItem, setSeenItem] = useState(deepItem);
+  if (deepItem !== seenItem) {
+    setSeenItem(deepItem);
+    const target = allItems.find((i) => i.id === deepItem);
+    if (target) {
+      setList(target.list);
+      setEditingId(target.id);
+    }
+  }
+
   useQuickAdd((kind) => {
     if (kind === "item") inputRef.current?.focus();
   });

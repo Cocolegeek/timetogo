@@ -54,11 +54,11 @@ export default function PaymentSettingsPage() {
             <input
               value={iban}
               onChange={(e) => setIban(e.target.value)}
-              placeholder="FR76 1234 5678 9012 3456 7890 123"
+              placeholder="Colle ton IBAN"
               autoComplete="off"
               autoCapitalize="characters"
               spellCheck={false}
-              className="tabular mt-0.5 block h-8 w-full bg-transparent text-[0.9rem] outline-none placeholder:text-muted-foreground"
+              className="tabular mt-0.5 block h-8 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground"
             />
           </label>
           <label className="block px-5 py-3">

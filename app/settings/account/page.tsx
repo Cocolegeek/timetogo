@@ -19,6 +19,7 @@ import { downloadFile } from "@/lib/export/download";
 export default function AccountSettingsPage() {
   const { profile } = useProfile();
   const { user, isAnonymous } = useAuthUser();
+  const [upgrading, setUpgrading] = useState(false);
   const toast = useToast();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -39,8 +40,8 @@ export default function AccountSettingsPage() {
   return (
     <SettingsShell title="Compte et données">
       <StaggerItem>
-        {isAnonymous ? (
-          <GuestUpgradeCard />
+        {isAnonymous || upgrading ? (
+          <GuestUpgradeCard onDialogChange={setUpgrading} />
         ) : (
           <SettingsGroup title="Connexion">
             {linkedMethods(user).map((method) => (

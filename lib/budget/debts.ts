@@ -7,19 +7,26 @@ export function computeBalances(
   const paid: Record<string, number> = {};
   const owes: Record<string, number> = {};
 
+  const net: Record<string, number> = {};
+
   for (const p of participants) {
     paid[p.id] = 0;
     owes[p.id] = 0;
+    net[p.id] = 0;
   }
 
+  // Un remboursement déplace le solde, mais ce n'est ni une avance ni une part de dépense.
   for (const expense of expenses) {
+    const spending = expense.category !== "reimbursement";
     for (const payer of expense.payers) {
-      paid[payer.participantId] = (paid[payer.participantId] ?? 0) + payer.amount;
+      net[payer.participantId] = (net[payer.participantId] ?? 0) + payer.amount;
+      if (spending) paid[payer.participantId] = (paid[payer.participantId] ?? 0) + payer.amount;
     }
 
     for (const split of expense.splits) {
-      owes[split.participantId] =
-        (owes[split.participantId] ?? 0) + (split.share ?? 0);
+      const share = split.share ?? 0;
+      net[split.participantId] = (net[split.participantId] ?? 0) - share;
+      if (spending) owes[split.participantId] = (owes[split.participantId] ?? 0) + share;
     }
   }
 
@@ -27,7 +34,7 @@ export function computeBalances(
     participantId: p.id,
     paid: paid[p.id] ?? 0,
     owes: owes[p.id] ?? 0,
-    net: (paid[p.id] ?? 0) - (owes[p.id] ?? 0),
+    net: net[p.id] ?? 0,
   }));
 }
 

@@ -156,7 +156,7 @@ function SearchBody({ trip, onClose }: { trip: Trip; onClose: () => void }) {
       { title: "Planning", results: planningResults },
       { title: "Repas", results: mealResults },
       { title: "Listes", results: listResults },
-      { title: "Participants", results: peopleResults },
+      { title: "Personnes", results: peopleResults },
     ].filter((s) => s.results.length > 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, expenses, items, meals, listItems, trip]);

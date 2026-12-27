@@ -27,6 +27,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { SegmentedControl } from "@/components/shared/SegmentedControl";
 import { NumberTicker } from "@/components/motion/NumberTicker";
 import { useToast } from "@/components/shared/Toaster";
+import { todayISO } from "@/lib/format-date";
 import { useUndoableDelete } from "@/hooks/useUndoableDelete";
 import { useQuickAdd } from "@/hooks/useQuickAdd";
 import { CATEGORIES, CATEGORY_ORDER } from "@/lib/budget/categories";
@@ -60,6 +61,16 @@ export default function BudgetPage({ params }: BudgetPageProps) {
     searchParams.get("tab") === "balances" ? "balances" : "expenses"
   );
   const [filter, setFilter] = useState<string>("all");
+
+  const deepKey = `${searchParams.get("expense") ?? ""}|${searchParams.get("tab") ?? ""}`;
+  const [seenKey, setSeenKey] = useState(deepKey);
+  if (deepKey !== seenKey) {
+    setSeenKey(deepKey);
+    const expense = searchParams.get("expense");
+    if (expense) setDetailId(expense);
+    if (searchParams.get("tab") === "balances") setActiveTab("balances");
+    else if (expense) setActiveTab("expenses");
+  }
 
   const features = trip ? tripFeatures(trip) : null;
   const hasRecurring = features?.hasRecurring ?? false;
@@ -177,7 +188,7 @@ export default function BudgetPage({ params }: BudgetPageProps) {
       exchangeRate: 1,
       category: "reimbursement",
       payers: [{ participantId: s.fromId, amount: s.amount }],
-      date: new Date().toISOString().slice(0, 10),
+      date: todayISO(),
       splitMode: "fixed",
       splits: participants.map((p) => ({
         participantId: p.id,
@@ -213,21 +224,25 @@ export default function BudgetPage({ params }: BudgetPageProps) {
   };
 
   const categoriesPresent = CATEGORY_ORDER.filter((c) => expenses.some((e) => e.category === c));
+  const activeFilter =
+    expenses.length < 5 || (filter !== "all" && filter !== "mine" && !categoriesPresent.some((c) => c === filter)) ? "all" : filter;
   const filteredExpenses = expenses.filter((e) => {
-    if (filter === "all") return true;
-    if (filter === "mine") {
+    if (activeFilter === "all") return true;
+    if (activeFilter === "mine") {
       return (
         !!myId &&
         (e.payers.some((p) => p.participantId === myId) || e.splits.some((sp) => sp.participantId === myId && !sp.excluded))
       );
     }
-    return e.category === filter;
+    return e.category === activeFilter;
   });
 
   const myBalance = myId ? balances.find((b) => b.participantId === myId) : undefined;
   const totalSpent = expenses
     .filter((e) => e.category !== "reimbursement")
     .reduce((sum, e) => sum + e.amountInTripCurrency, 0);
+  // Même total que les lignes des soldes et que le résumé : la somme des virements, au centime.
+  const myNet = settlements.reduce((sum, s) => sum + (s.toId === myId ? s.amount : s.fromId === myId ? -s.amount : 0), 0);
   const formatMoney = (n: number) => formatCurrency(n, currency);
   const pendingCount = myId ? settlements.filter((s) => s.fromId === myId || s.toId === myId).length : settlements.length;
 
@@ -239,47 +254,36 @@ export default function BudgetPage({ params }: BudgetPageProps) {
     <div className="space-y-5 pt-1">
       <PageHeader eyebrow={trip.name} title="Budget" />
 
-      {/* ── Summary ── */}
-      <section className="rounded-[1.75rem] bg-primary p-5 text-primary-foreground shadow-section">
-        <p className="text-sm font-medium text-primary-foreground/70">Total dépensé</p>
-        <NumberTicker
-          value={totalSpent}
-          format={formatMoney}
-          className="tabular mt-1 block font-display text-[2.75rem] leading-none font-extrabold tracking-[-0.035em]"
-        />
-        <dl className={cn("mt-5 grid gap-3 border-t border-primary-foreground/15 pt-4", myBalance ? "grid-cols-3" : "grid-cols-2")}>
-          {myBalance ? (
-            <>
-              <div>
-                <dt className="text-xs font-medium text-primary-foreground/65">Ta part</dt>
-                <dd className="tabular mt-0.5 text-[1.05rem] font-semibold">{formatMoney(myBalance.owes)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium text-primary-foreground/65">Tu as payé</dt>
-                <dd className="tabular mt-0.5 text-[1.05rem] font-semibold">{formatMoney(myBalance.paid)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium text-primary-foreground/65">Ton solde</dt>
-                <dd className="tabular mt-0.5 text-[1.05rem] font-semibold">
-                  {Math.abs(myBalance.net) < 0.01 ? "À jour" : `${myBalance.net > 0 ? "+" : "−"}${formatMoney(Math.abs(myBalance.net))}`}
-                </dd>
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <dt className="text-xs font-medium text-primary-foreground/65">Par personne</dt>
-                <dd className="tabular mt-0.5 text-lg font-semibold">
-                  {formatMoney(participants.length ? totalSpent / participants.length : 0)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium text-primary-foreground/65">Dépenses</dt>
-                <dd className="tabular mt-0.5 text-lg font-semibold">{expenses.length}</dd>
-              </div>
-            </>
-          )}
-        </dl>
+      {/* ── Summary : une seule grande réponse, « qui doit quoi » */}
+      <section className="rounded-[1.75rem] bg-card p-5 shadow-card">
+        {myBalance && expenses.length > 0 ? (
+          <>
+            <p className="text-sm font-medium text-muted-foreground">
+              {Math.abs(myNet) < 0.01 ? "Tu es à jour" : myNet > 0 ? "On te doit" : "Tu dois"}
+            </p>
+            <NumberTicker
+              value={Math.abs(myNet)}
+              format={formatMoney}
+              className={cn(
+                "tabular mt-1 block font-display text-[2.75rem] leading-none font-extrabold tracking-[-0.035em]",
+                myNet >= 0.01 && "text-positive",
+                myNet <= -0.01 && "text-negative"
+              )}
+            />
+            <p className="tabular mt-3 text-sm text-muted-foreground">
+              Total du groupe {formatMoney(totalSpent)} · Ta part {formatMoney(myBalance.owes)}
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-sm font-medium text-muted-foreground">Total dépensé</p>
+            <NumberTicker
+              value={totalSpent}
+              format={formatMoney}
+              className="tabular mt-1 block font-display text-[2.75rem] leading-none font-extrabold tracking-[-0.035em]"
+            />
+          </>
+        )}
       </section>
 
       {/* ── Tabs ── */}
@@ -308,7 +312,7 @@ export default function BudgetPage({ params }: BudgetPageProps) {
         >
           {activeTab === "expenses" ? (
             <>
-              {expenses.length > 0 && (
+              {expenses.length >= 5 && (
                 <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
                   {[
                     { id: "all", label: "Tout" },
@@ -318,11 +322,11 @@ export default function BudgetPage({ params }: BudgetPageProps) {
                     <button
                       key={f.id}
                       type="button"
-                      aria-pressed={filter === f.id}
+                      aria-pressed={activeFilter === f.id}
                       onClick={() => setFilter(f.id)}
                       className={cn(
                         "pressable h-9 shrink-0 rounded-full px-4 text-sm font-semibold transition-colors",
-                        filter === f.id ? "bg-foreground text-background" : "bg-foreground/[0.06] text-foreground hover:bg-foreground/[0.08]"
+                        activeFilter === f.id ? "bg-foreground text-background" : "bg-foreground/[0.06] text-foreground hover:bg-foreground/[0.08]"
                       )}
                     >
                       {f.label}
@@ -361,6 +365,7 @@ export default function BudgetPage({ params }: BudgetPageProps) {
                 participants={participants}
                 currency={currency}
                 onSettle={handleSettle}
+                hasExpenses={expenses.length > 0}
               />
               {expenses.length > 0 && (
                 <div className="mt-6 flex gap-2">

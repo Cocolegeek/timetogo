@@ -192,3 +192,15 @@ test("dropZeroShares: une part à 0 sort de la dépense (montants et pourcentage
   assert.equal(equal[0].excluded, false);
   assert.equal(equal[1].excluded, true);
 });
+
+test("un remboursement solde la dette sans gonfler la part ni les avances", async () => {
+  const { computeBalances } = await import("../lib/budget/debts.ts");
+  const participants = [{ id: "a" }, { id: "b" }] as never;
+  const expenses = [
+    { category: "other", payers: [{ participantId: "a", amount: 20 }], splits: [{ participantId: "a", share: 10 }, { participantId: "b", share: 10 }] },
+    { category: "reimbursement", payers: [{ participantId: "b", amount: 10 }], splits: [{ participantId: "a", share: 10 }] },
+  ] as never;
+  const [a, b] = computeBalances(expenses, participants);
+  assert.deepEqual([a.paid, a.owes, a.net], [20, 10, 0]);
+  assert.deepEqual([b.paid, b.owes, b.net], [0, 10, 0]);
+});

@@ -17,6 +17,8 @@ import { syncMyParticipantAvatars } from "@/lib/avatar-sync";
 import type { Participant } from "@/types";
 import { PARTICIPANT_COLORS } from "@/lib/participant-colors";
 import { notify } from "@/lib/notifications/notify";
+import { continueAsGuest } from "@/lib/auth/guest";
+import { haptic } from "@/lib/haptics";
 import { bootInitial } from "@/lib/boot";
 
 interface TripPreview {
@@ -32,6 +34,15 @@ interface TripPreview {
   participants: Participant[];
 }
 
+/** Un invité n'a pas encore de prénom : celui choisi ici évite qu'on le lui redemande. */
+async function nameGuestProfile(name: string | null | undefined) {
+  if (!name) return;
+  const supabase = createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user?.is_anonymous) return;
+  await supabase.from("profiles").update({ name }).eq("id", user.id).is("name", null);
+}
+
 function JoinContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -44,6 +55,7 @@ function JoinContent() {
   const [isJoining, setIsJoining] = useState(false);
   const [alreadyMember, setAlreadyMember] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
+  const [joinError, setJoinError] = useState<string | null>(null);
   const [isAuthed, setIsAuthed] = useState(false);
 
   useEffect(() => {
@@ -134,42 +146,59 @@ function JoinContent() {
   }, [code]);
 
   const handleJoin = async () => {
-    if (!tripPreview || !code) return;
+    if (!tripPreview || !code || isJoining) return;
     if (!isAuthed) {
       router.push(`/login?redirect_to=${encodeURIComponent(`/join?code=${code}`)}`);
       return;
     }
-    if (!selectedParticipantId && !pendingNewName) return;
+    // La tuile provisoire « __pending__ » désigne le prénom ajouté, pas un membre existant.
+    const isNew = !!selectedParticipantId?.startsWith("__pending__");
+    if (!selectedParticipantId) {
+      setJoinError("Touche ton prénom dans la liste.");
+      haptic("warning");
+      return;
+    }
+    setJoinError(null);
     setIsJoining(true);
     try {
       const supabase = createClient();
       const { error: rpcError } = await supabase.rpc("join_trip", {
         p_code: code,
-        p_participant_id: pendingNewName ? null : selectedParticipantId,
-        p_new_participant_name: pendingNewName,
+        p_participant_id: isNew ? null : selectedParticipantId,
+        p_new_participant_name: isNew ? pendingNewName : null,
         p_new_participant_color: null,
       });
       if (rpcError) throw rpcError;
+      await nameGuestProfile(isNew ? pendingNewName : tripPreview.participants.find((p) => p.id === selectedParticipantId)?.name);
       await syncMyParticipantAvatars();
       notify({ event: "trip_joined", tripId: tripPreview.id });
       router.push(`/trips/${tripPreview.id}`);
     } catch {
-      setError("Impossible de rejoindre l'aventure. Réessaie.");
+      setJoinError("Impossible de rejoindre pour l'instant. Vérifie ta connexion et réessaie.");
       setIsJoining(false);
     }
   };
 
+  /** Sans compte : on entre tout de suite, puis on choisit son prénom sur cette même page. */
+  const handleGuest = async () => {
+    setJoinError(null);
+    setIsJoining(true);
+    const { error: guestError } = await continueAsGuest();
+    if (guestError) {
+      setJoinError("Le mode invité n'est pas disponible pour le moment.");
+      setIsJoining(false);
+      return;
+    }
+    setIsAuthed(true);
+    setIsJoining(false);
+  };
+
   const stashNewParticipant = async (name: string) => {
-    const color =
-      PARTICIPANT_COLORS[(tripPreview?.participants.length ?? 0) % PARTICIPANT_COLORS.length];
+    const real = (tripPreview?.participants ?? []).filter((p) => !p.id.startsWith("__pending__"));
+    const color = PARTICIPANT_COLORS[real.length % PARTICIPANT_COLORS.length];
     const synthetic: Participant = { id: `__pending__${Date.now()}`, name, color };
     setPendingNewName(name);
-    if (tripPreview) {
-      setTripPreview({
-        ...tripPreview,
-        participants: [...tripPreview.participants, synthetic],
-      });
-    }
+    if (tripPreview) setTripPreview({ ...tripPreview, participants: [...real, synthetic] });
     return synthetic;
   };
 
@@ -210,11 +239,12 @@ function JoinContent() {
       trip={tripPreview}
       isAuthed={isAuthed}
       selectedParticipantId={selectedParticipantId}
-      pendingNewName={pendingNewName}
       isJoining={isJoining}
+      error={joinError}
+      onGuest={handleGuest}
       onSelect={(id) => {
         setSelectedParticipantId(id);
-        if (!id.startsWith("__pending__")) setPendingNewName(null);
+        setJoinError(null);
       }}
       onCreate={stashNewParticipant}
       onJoin={handleJoin}
@@ -230,7 +260,7 @@ function InvalidLinkCard({ message, onHome }: { message: string; onHome: () => v
         <AlertCircle size={28} />
       </span>
       <div className="space-y-1.5">
-        <h1 className="font-display text-2xl font-bold tracking-tight">Oups, lien cassé</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight">Invitation introuvable</h1>
         <p className="mx-auto max-w-xs text-[0.95rem] leading-relaxed text-muted-foreground">{message}</p>
       </div>
       <Button variant="secondary" size="lg" onClick={onHome} className="mt-2">
@@ -258,8 +288,8 @@ function TripHero({ trip, badge }: { trip: TripPreview; badge: string }) {
 }
 
 function tripMeta(trip: TripPreview): string {
-  const n = trip.participants.length;
-  const people = `${n} participant${n !== 1 ? "s" : ""}`;
+  const n = trip.participants.filter((p) => !p.id.startsWith("__pending__")).length;
+  const people = `${n} personne${n !== 1 ? "s" : ""}`;
   if (trip.startDate && trip.endDate) return `${formatDateRange(trip.startDate, trip.endDate)} · ${people}`;
   return people;
 }
@@ -309,8 +339,9 @@ function WelcomeFlow({
   trip,
   isAuthed,
   selectedParticipantId,
-  pendingNewName,
   isJoining,
+  error,
+  onGuest,
   onSelect,
   onCreate,
   onJoin,
@@ -318,8 +349,9 @@ function WelcomeFlow({
   trip: TripPreview;
   isAuthed: boolean;
   selectedParticipantId: string | null;
-  pendingNewName: string | null;
   isJoining: boolean;
+  error: string | null;
+  onGuest: () => void;
   onSelect: (id: string) => void;
   onCreate: (name: string) => Promise<Participant>;
   onJoin: () => void;
@@ -351,24 +383,22 @@ function WelcomeFlow({
         className="rounded-[1.75rem] bg-card p-5 shadow-card"
       >
         {!isAuthed ? (
-          <div className="space-y-4">
-            <div>
-              <h2 className="font-display text-lg font-bold tracking-tight">Connecte-toi pour rejoindre</h2>
-              <p className="mt-1 text-[0.95rem] text-muted-foreground">
-                Avec ton compte, en quelques secondes. Tu retrouveras ensuite {entityLabel} dans tes groupes.
-              </p>
-            </div>
-            <Button size="lg" onClick={onJoin} className="w-full shadow-section">
-              Continuer
-              <ArrowRight size={18} />
+          <div className="space-y-2">
+            <h2 className="mb-3 font-display text-lg font-bold tracking-tight">Rejoins {entityLabel}</h2>
+            <Button size="lg" onClick={onGuest} disabled={isJoining} className="w-full shadow-section">
+              {isJoining ? <Loader2 size={18} className="animate-spin" /> : <>Entrer sans compte <ArrowRight size={18} /></>}
             </Button>
+            <Button size="lg" variant="secondary" onClick={onJoin} className="w-full">
+              J&apos;ai déjà un compte
+            </Button>
+            {error && <p role="alert" className="text-center text-sm text-red-400">{error}</p>}
           </div>
         ) : (
           <div className="space-y-4">
             <div>
-              <h2 className="font-display text-lg font-bold tracking-tight">Qui es-tu dans la bande ?</h2>
+              <h2 className="font-display text-lg font-bold tracking-tight">Qui es-tu ?</h2>
               <p className="mt-1 text-[0.95rem] text-muted-foreground">
-                Choisis ton nom, ou ajoute-toi si tu n&apos;es pas encore dans la liste.
+                Touche ton prénom.
               </p>
             </div>
             <IdentityPicker
@@ -377,10 +407,11 @@ function WelcomeFlow({
               onSelect={onSelect}
               onCreate={onCreate}
             />
+            {error && <p role="alert" className="text-center text-sm text-red-400">{error}</p>}
             <Button
               size="lg"
               onClick={onJoin}
-              disabled={(!selectedParticipantId && !pendingNewName) || isJoining}
+              disabled={isJoining}
               className="w-full shadow-section disabled:shadow-none"
             >
               {isJoining ? <Loader2 size={18} className="animate-spin" /> : <>Rejoindre {entityLabel}</>}

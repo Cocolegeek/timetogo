@@ -20,6 +20,8 @@ export function errorRedirectUrl(origin: string, redirectTo: string, errorCode: 
     const provider = new URL(redirectTo, origin).searchParams.get("provider");
     if (provider) url.searchParams.set("provider", provider);
   }
+  // Une invitation ne doit pas se perdre parce que la connexion a échoué.
+  else if (redirectTo !== "/trips") url.searchParams.set("redirect_to", safeRedirectPath(redirectTo));
   url.searchParams.set("error_code", errorCode);
   return url.toString();
 }

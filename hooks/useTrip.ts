@@ -238,7 +238,7 @@ export function useTrip(id: string) {
         ...(data.emoji !== undefined && { emoji: data.emoji }),
         ...(data.currency && { currency: data.currency }),
         ...(data.iconUrl !== undefined && { iconUrl: data.iconUrl }),
-        totalBudget: data.totalBudget ?? trip.totalBudget,
+        totalBudget: data.totalBudget !== undefined ? data.totalBudget ?? undefined : trip.totalBudget,
       };
       const datePatch = {
         ...(data.startDate !== undefined && { startDate: data.startDate ?? undefined }),

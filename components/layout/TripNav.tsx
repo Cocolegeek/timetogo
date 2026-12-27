@@ -134,7 +134,7 @@ export function TripNav({ tripId }: TripNavProps) {
             window.setTimeout(show, 1500);
             return;
           }
-          toast({ message: "Astuce : maintiens + pour ajouter autre chose", duration: 4500 });
+          toast({ message: "Maintiens + pour ajouter autre chose", duration: 4500 });
         };
         window.setTimeout(show, 1500);
       }
@@ -268,9 +268,11 @@ export function TripNav({ tripId }: TripNavProps) {
             transition={spring}
             aria-label={context ? ADD_LABELS[context] : "Ajouter"}
             aria-haspopup={context ? undefined : "dialog"}
-            className="pointer-events-auto flex shrink-0 touch-manipulation items-center justify-center rounded-full bg-primary text-primary-foreground shadow-section-strong outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-4 focus-visible:ring-primary/30"
+            className="pointer-events-auto flex shrink-0 touch-manipulation flex-col items-center justify-center rounded-full bg-primary text-primary-foreground shadow-section-strong outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-4 focus-visible:ring-primary/30"
           >
-            <Plus size={26} strokeWidth={2.4} />
+            <Plus size={compact ? 20 : 24} strokeWidth={2.6} aria-hidden="true" />
+            {/* Le mot dit ce que le « + » va créer sur cet écran. */}
+            <span className="text-[0.625rem] leading-none font-bold">{(context && actions.find((a) => a.kind === context)?.label) || "Ajouter"}</span>
           </motion.button>
         </div>
       </nav>

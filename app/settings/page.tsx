@@ -29,6 +29,7 @@ const PUSH_LABEL: Record<PushState, string> = {
 export default function SettingsPage() {
   const { profile, signOut } = useProfile();
   const { user, isAnonymous } = useAuthUser();
+  const [upgrading, setUpgrading] = useState(false);
   const { friends } = useFriends();
   const { preference } = useTheme();
   const [push, setPush] = useState<PushState | null>(null);
@@ -57,7 +58,7 @@ export default function SettingsPage() {
           </span>
           <ChevronRight size={18} className="shrink-0 text-muted-foreground/70" />
         </Link>
-        {isAnonymous && <GuestUpgradeCard className="mt-3" compact />}
+        {(isAnonymous || upgrading) && <GuestUpgradeCard className="mt-3" compact onDialogChange={setUpgrading} />}
       </StaggerItem>
 
       <StaggerItem>

@@ -41,6 +41,7 @@ export function OnboardingModal() {
   const [draftName, setDraftName] = useState<string | null>(null);
   const [draftAvatar, setDraftAvatar] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [nameMissing, setNameMissing] = useState(false);
 
   const needsProfile = !!profile && !profile.custom_avatar_url;
   const step = !profile || dismissed ? null : !welcomed ? "welcome" : needsProfile ? "profile" : null;
@@ -58,7 +59,10 @@ export function OnboardingModal() {
   };
 
   const saveProfile = async () => {
-    if (!avatar || !name.trim()) return;
+    if (!avatar || !name.trim()) {
+      setNameMissing(true);
+      return;
+    }
     setSaving(true);
     try {
       await updateProfile({ name: name.trim(), custom_avatar_url: avatar });
@@ -156,7 +160,8 @@ export function OnboardingModal() {
                   </div>
 
                   <div className="border-t border-border px-6 pt-3" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 1rem)" }}>
-                    <Button onClick={saveProfile} size="lg" className="w-full shadow-section" disabled={saving || !name.trim() || !avatar}>
+                    {nameMissing && !name.trim() && <p role="alert" className="mb-2 text-center text-sm font-medium">Écris ton prénom.</p>}
+                    <Button onClick={saveProfile} size="lg" className="w-full shadow-section" disabled={saving}>
                       {saving ? <Loader2 size={18} className="animate-spin" /> : "C'est moi"}
                     </Button>
                   </div>

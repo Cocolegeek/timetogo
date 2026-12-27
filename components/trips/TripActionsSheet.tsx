@@ -34,7 +34,7 @@ export default function TripActionsSheet({
     { label: "Modifier", icon: Pencil, action: () => onEdit(trip) },
     ...(onShare ? [{ label: "Partager", icon: Share, action: () => onShare(trip) }] : []),
     { label: "Journal d'activité", icon: History, action: () => setJournal(true), keepOpen: true },
-    { label: "Supprimer", icon: Trash2, action: () => onDelete(trip.id), danger: true },
+    { label: trip.participants.length > 1 ? "Supprimer pour tout le monde" : "Supprimer", icon: Trash2, action: () => onDelete(trip.id), danger: true },
   ];
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

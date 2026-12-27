@@ -12,12 +12,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Calendar, ChevronDown, Lock, Loader2, Repeat, UserPlus, Users, Wallet } from "lucide-react";
 import { PropertyChips, type PropertyChipItem } from "@/components/forms/PropertyChips";
 import { handleEnter } from "@/lib/forms/enter-next";
-import { friendlyDay } from "@/lib/format-date";
+import { friendlyDay, todayISO } from "@/lib/format-date";
 import { haptic } from "@/lib/haptics";
 import { ParticipantAvatar } from "@/components/shared/ParticipantAvatar";
 import { CATEGORIES, CATEGORY_ORDER } from "@/lib/budget/categories";
 import { computeShares, dropZeroShares } from "@/lib/budget/splits";
 import { guessCategory } from "@/lib/budget/guess-category";
+import { splitSummary } from "@/lib/budget/split-summary";
 import type { RecentTitle } from "@/lib/budget/recent-titles";
 import { parseRate, toTripAmount } from "@/lib/budget/currency";
 import { CURRENCIES } from "@/lib/currencies";
@@ -147,7 +148,7 @@ export function ExpenseForm({
   const [title, setTitle] = useState("");
   const [amountStr, setAmountStr] = useState("");
   const [category, setCategory] = useState<ExpenseCategory>("other");
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(todayISO);
   const [payers, setPayers] = useState<Payer[]>([]);
   const [splitMode, setSplitMode] = useState<SplitMode>("equal");
   const [splits, setSplits] = useState<SplitState[]>([]);
@@ -161,11 +162,24 @@ export function ExpenseForm({
   const [rateLoading, setRateLoading] = useState(false);
   const rateTouched = useRef(false);
   const [recurrence, setRecurrence] = useState<"none" | RecurrenceFrequency>("none");
+  const [multiPayer, setMultiPayer] = useState(false);
+  /** Le montant a été changé à la main : les montants enregistrés ne sont plus recalculés sinon. */
+  const amountDirty = useRef(false);
+  const hydratedKey = useRef<string | null>(null);
 
   // ── Hydration ──────────────────────────────────────────────────────────────
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      hydratedKey.current = null;
+      return;
+    }
+    // Une seule fois par ouverture : un rafraîchissement en arrière-plan n'efface pas la saisie.
+    const key = initialValues ? `${initialValues.id}:${duplicate}` : "new";
+    if (hydratedKey.current === key) return;
+    if (participants.length > 0) hydratedKey.current = key;
     setIssue(null);
+    amountDirty.current = false;
+    setMultiPayer((initialValues?.payers.length ?? 0) > 1);
 
     if (initialValues) {
       setTitle(initialValues.title);
@@ -175,7 +189,7 @@ export function ExpenseForm({
       rateTouched.current = true;
       setRecurrence("none");
       setCategory(initialValues.category);
-      setDate(duplicate ? new Date().toISOString().split("T")[0] : initialValues.date);
+      setDate(duplicate ? todayISO() : initialValues.date);
       categoryTouched.current = true;
       setSplitMode(initialValues.splitMode);
       setPayers(initialValues.payers.map((p) => ({ ...p })));
@@ -214,7 +228,7 @@ export function ExpenseForm({
       setRecurrence("none");
       setCategory("other");
       categoryTouched.current = false;
-      setDate(new Date().toISOString().split("T")[0]);
+      setDate(todayISO());
       setSplitMode("equal");
       setNewMemberIds(new Set());
       // Default payer = current user's participant if known, else first participant
@@ -311,14 +325,15 @@ export function ExpenseForm({
     setSplits((prev) => {
       const active = prev.filter((s) => !s.excluded);
       const allZero = active.every((s) => (s.fixedAmount ?? 0) < 0.005);
-      if (!allZero) return prev;
+      // Nouvelle dépense : les montants non saisis à la main suivent le total.
+      if (!allZero && (isEdit || !amountDirty.current)) return prev;
       return rebalanceFixed(prev, amount);
     });
-  }, [amount, splitMode]);
+  }, [amount, splitMode, isEdit]);
 
   // ── Payer effect ───────────────────────────────────────────────────────────
   useEffect(() => {
-    if (payers.length <= 1 || !amount) return;
+    if (payers.length <= 1 || !amount || !amountDirty.current) return;
     const distributed = distributeCents(amount, payers.length);
     setPayers((prev) => prev.map((p, i) => ({ ...p, amount: distributed[i] ?? 0 })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -327,6 +342,10 @@ export function ExpenseForm({
   // ── Handlers ───────────────────────────────────────────────────────────────
 
   const togglePayer = (participantId: string) => {
+    if (!multiPayer) {
+      setPayers([{ participantId, amount }]);
+      return;
+    }
     setPayers((prev) => {
       const exists = prev.some((p) => p.participantId === participantId);
       let next: Payer[];
@@ -424,7 +443,13 @@ export function ExpenseForm({
     setSplits((prev) => prev.map((s) => ({ ...s, excluded: false, pinned: false })));
   };
 
+  const toggleMultiPayer = () => {
+    if (multiPayer) setPayers((prev) => prev.slice(0, 1).map((x) => ({ ...x, amount })));
+    setMultiPayer(!multiPayer);
+  };
+
   const handleSubmit = async () => {
+    if (submitting) return;
     if (!formValid) {
       const message =
         rawAmount <= 0
@@ -465,6 +490,10 @@ export function ExpenseForm({
         ...(allowRecurrence && !isEdit && recurrence !== "none" && { recurrence }),
       });
       onOpenChange(false);
+    } catch {
+      setIssue("Impossible d'enregistrer. Vérifie ta connexion et réessaie.");
+      setShake((n) => n + 1);
+      haptic("warning");
     } finally {
       setSubmitting(false);
     }
@@ -496,10 +525,21 @@ export function ExpenseForm({
       : splitMode === "fixed"
         ? "En montants"
         : everyone
-          ? "Tout le monde"
+          ? "Partagé entre tous"
           : activeCount === 1
             ? `Pour ${payerName(splits.find((x) => !x.excluded)?.participantId ?? "")}`
             : `Pour ${activeCount} sur ${participants.length}`;
+
+  const summary = splitSummary({
+    shares: computedSplits,
+    payerIds: payers.map((p) => p.participantId),
+    myId: defaultPayerId ?? null,
+    nameOf: payerName,
+    currency,
+  });
+  // Un titre récent identique à un nom de catégorie ferait deux fois la même puce.
+  const categoryNames = new Set(CATEGORY_ORDER.map((c) => CATEGORIES[c].label.toLowerCase()));
+  const titleIdeas = recentTitles.filter((r) => !categoryNames.has(r.title.toLowerCase()));
 
   const payerPanel = (
             <div className="space-y-4">
@@ -508,6 +548,16 @@ export function ExpenseForm({
       selected={payers.map((py) => py.participantId)}
       onToggle={togglePayer}
     />
+
+    <button
+      type="button"
+      onClick={toggleMultiPayer}
+      aria-pressed={multiPayer}
+      className="flex min-h-11 items-center gap-2 px-1 text-sm font-semibold text-muted-foreground"
+    >
+      <Users size={16} aria-hidden="true" />
+      {multiPayer ? "Une seule personne a payé" : "Plusieurs ont payé"}
+    </button>
 
     {payers.length > 1 && (
       <div className="space-y-1.5 mt-1">
@@ -810,7 +860,8 @@ export function ExpenseForm({
                   inputMode="decimal"
                   value={amountStr}
                   onChange={(e) => {
-                    setAmountStr(e.target.value.replace(/[^0-9.,]/g, ""));
+                    amountDirty.current = true;
+                      setAmountStr(e.target.value.replace(/[^0-9.,]/g, ""));
                     setIssue(null);
                   }}
                   placeholder={`0,00 ${spendSym}`}
@@ -833,7 +884,8 @@ export function ExpenseForm({
                       onChange={(e) => {
                         rateTouched.current = false;
                         setRateStr("");
-                        setSpendCurrency(e.target.value);
+                        amountDirty.current = true;
+                      setSpendCurrency(e.target.value);
                       }}
                       className="absolute inset-0 cursor-pointer opacity-0"
                     >
@@ -854,7 +906,8 @@ export function ExpenseForm({
                         value={rateStr}
                         onChange={(e) => {
                           rateTouched.current = true;
-                          setRateStr(e.target.value.replace(/[^0-9.,]/g, ""));
+                          amountDirty.current = true;
+                      setRateStr(e.target.value.replace(/[^0-9.,]/g, ""));
                         }}
                         onFocus={(e) => e.target.select()}
                         placeholder={rateLoading ? "…" : "Taux"}
@@ -885,15 +938,15 @@ export function ExpenseForm({
                       if (guess) setCategory(guess);
                     }
                   }}
-                  placeholder="Pour quoi ?"
-                  className="text-center text-[1.25rem]"
+                  placeholder="Pour quoi ? Ex. épicerie"
+                  className="text-center text-[1.25rem] placeholder:text-muted-foreground"
                   aria-label="Pour quoi"
                   enterKeyHint="done"
                   onKeyDown={(e) => handleEnter(e, () => void handleSubmit())}
                 />
-                {!isEdit && title.trim() === "" && recentTitles.length > 0 && (
+                {!isEdit && title.trim() === "" && titleIdeas.length > 0 && (
                   <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 pt-1" role="group" aria-label="Intitulés récents">
-                    {recentTitles.map((r) => (
+                    {titleIdeas.map((r) => (
                       <button
                         key={r.title}
                         type="button"
@@ -944,7 +997,12 @@ export function ExpenseForm({
               </div>
 
 
-          <PropertyChips items={chips} />
+          <div className="space-y-3">
+            <PropertyChips items={chips} />
+            {summary && participants.length > 1 && (
+              <p className="rounded-[1.25rem] bg-secondary px-4 py-3 text-[0.95rem] font-medium" aria-live="polite">{summary}</p>
+            )}
+          </div>
         </div>
 
         {/* Pied de page : une seule action, sous le pouce ; le message dit ce qui manque */}

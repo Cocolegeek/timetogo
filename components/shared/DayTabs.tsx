@@ -15,13 +15,15 @@ interface DayTabsProps {
   id?: string;
   /** Optional per-date dot (e.g. the day has content). */
   marked?: Set<string>;
+  /** Ajoute « Tout » en tête : onChange reçoit alors "all". */
+  overview?: boolean;
 }
 
 /**
  * Horizontal day picker, sticky under the trip header. The selected day gets
  * an ink pill that slides between days.
  */
-export function DayTabs({ dates, activeDate, onChange, today, id = "day", marked }: DayTabsProps) {
+export function DayTabs({ dates, activeDate, onChange, today, id = "day", marked, overview }: DayTabsProps) {
   const activeRef = useRef<HTMLButtonElement>(null);
   const scrolled = useScrolled(4);
 
@@ -40,6 +42,21 @@ export function DayTabs({ dates, activeDate, onChange, today, id = "day", marked
       style={{ top: "calc(env(safe-area-inset-top) + 3.5rem)" }}
     >
       <div className="no-scrollbar -mx-1 flex gap-1 overflow-x-auto px-1 py-1">
+        {overview && (
+          <button
+            ref={activeDate === "all" ? activeRef : null}
+            type="button"
+            onClick={() => onChange("all")}
+            aria-pressed={activeDate === "all"}
+            className={cn(
+              "relative flex h-[4.25rem] w-[3.25rem] shrink-0 items-center justify-center rounded-2xl text-sm font-bold outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              activeDate === "all" ? "text-background" : "text-foreground hover:bg-foreground/[0.04]"
+            )}
+          >
+            {activeDate === "all" && <motion.span layoutId={`daytab-${id}`} transition={spring} className="absolute inset-0 rounded-2xl bg-foreground" />}
+            <span className="relative">Tout</span>
+          </button>
+        )}
         {dates.map((d) => {
           const isActive = d === activeDate;
           const isToday = d === today;

@@ -16,6 +16,9 @@ En production sur voyou.app. Base Supabase migrée jusqu'à la **028** (025 : `t
 **Piège connu** : les données de la liste des voyages sont gardées dans le navigateur (`voyou-cache-v2`). Tout nouveau champ obligatoire d'un `Trip` doit être toléré s'il est absent (voir `modulesOf()`), sinon l'écran d'erreur « This page couldn't load » apparaît chez ceux qui ont une ancienne mémoire. Changer la clé du cache si la forme des données change.
 **Onglets et ajout (décidé et fait, PR #21, migration 028)** : une seule règle, case cochée = onglet là (même vide), non cochée = pas d'onglet mais ajoutable, il apparaît dès qu'il est rempli ; la feuille « + » a une seule ligne « Planning » (la page demande étape ou trajet) ; astuce « maintiens + » dès le 1er ajout ; anciens voyages recochés d'après leur contenu.
 
+**Test utilisateur (déc. 2026)** : correctifs tirés d'une vidéo de test et d'un audit par personas (PR de la branche `claude/blissful-babbage-k7hyf1`, non fusionnée tant qu'il n'a pas dit « fusionne »). Aucune migration.
+Proposé, pas fait (demande une migration ou son accord) : signaler dans `/join` les prénoms déjà pris ; réserver « Supprimer le groupe » au créateur (RLS).
+
 ## En attente (rien d'urgent)
 - **Facebook en pause** : Meta exige la vérification d'une entreprise pour sortir du mode Développement. L'app Meta existe (mode Développement), `NEXT_PUBLIC_FACEBOOK_LOGIN` reste faux, le fournisseur est désactivé dans Supabase. À reprendre quand il aura une structure : App ID et clé secrète dans Supabase (il les colle lui-même), puis variable Vercel et redéploiement.
 - **DMARC** (facultatif) : le jeton Vercel n'a pas le droit de créer l'enregistrement DNS ; il doit l'ajouter chez son hébergeur de domaine.

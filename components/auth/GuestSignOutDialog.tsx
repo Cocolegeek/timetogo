@@ -36,6 +36,9 @@ export function GuestSignOutDialog({
               Sauvegarder avec {PROVIDER_LABELS[provider]}
             </Button>
           ))}
+          <Button variant="secondary" size="lg" className="w-full" onClick={() => onOpenChange(false)}>
+            Annuler
+          </Button>
           <Button variant="ghost" size="lg" className="w-full text-red-400 hover:text-red-400" onClick={onSignOut}>
             Me déconnecter quand même
           </Button>

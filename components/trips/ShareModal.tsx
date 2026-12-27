@@ -2,10 +2,8 @@
 
 import { useState } from "react";
 import { Copy, Check, Share, Link2 } from "lucide-react";
-import { m as motion } from "framer-motion";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { TripCover } from "@/components/trips/TripCover";
-import { EASE_OUT } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import type { Trip } from "@/types";
 
@@ -19,7 +17,6 @@ interface ShareModalProps {
 
 export function ShareModal({ open, onOpenChange, trip }: ShareModalProps) {
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
 
   const shareUrl = `${SITE_URL}/join?code=${trip.shareCode}`;
 
@@ -42,12 +39,6 @@ export function ShareModal({ open, onOpenChange, trip }: ShareModalProps) {
     await copyToClipboard(shareUrl);
     setCopiedUrl(true);
     setTimeout(() => setCopiedUrl(false), 2000);
-  };
-
-  const copyCode = async () => {
-    await copyToClipboard(trip.shareCode);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
   };
 
   const nativeShare = async () => {
@@ -74,36 +65,8 @@ export function ShareModal({ open, onOpenChange, trip }: ShareModalProps) {
           <div>
             <DialogTitle className="text-2xl">Invite tes potes</DialogTitle>
             <p className="mt-1 text-[0.95rem] text-muted-foreground">
-              Ils rejoignent <span className="font-semibold text-foreground">{trip.name}</span> en deux clics.
+              Ils ouvrent le lien et touchent leur prénom.
             </p>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <p className="text-sm font-semibold text-muted-foreground">Code d&apos;accès</p>
-              <button
-                type="button"
-                onClick={copyCode}
-                className="flex h-8 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-primary transition-colors hover:bg-primary/10"
-                aria-label="Copier le code"
-              >
-                {copiedCode ? <Check size={15} /> : <Copy size={15} />}
-                {copiedCode ? "Copié" : "Copier"}
-              </button>
-            </div>
-            <div className="grid grid-cols-6 gap-1.5">
-              {trip.shareCode.split("").map((char, i) => (
-                <motion.span
-                  key={i}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.1 + i * 0.04, duration: 0.4, ease: EASE_OUT }}
-                  className="flex aspect-[4/5] items-center justify-center rounded-2xl bg-secondary font-display text-2xl font-extrabold text-foreground"
-                >
-                  {char}
-                </motion.span>
-              ))}
-            </div>
           </div>
 
           <div className="space-y-2">
